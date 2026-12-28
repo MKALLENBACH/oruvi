@@ -16,7 +16,7 @@ Como revisor, quero validações em cada pull request para detectar mudanças in
 - RNF-001-004 · Utilizar permissões mínimas de leitura e dados de teste, sem acesso a segredos de produção.
 - Criar workflow GitHub Actions para pull_request com contents read, sem segredos ou deploy. Usar Node e pnpm da raiz, instalação congelada e Python compatível com check_docs.py.
 - Executar verificação documental, ESLint, Prettier, typecheck e testes com cobertura mínima de 80% das linhas testáveis. Falha em qualquer comando torna o check vermelho. Não ocultar falhas nem alterar proteção da main.
-- Documentar reprodução local. Exercitar erros em cópias temporárias sem commitar defeitos. Distinguir simulação local de execução real no GitHub. Não depender do Docker da TS-001-003.
+- Documentar reprodução local. Exercitar erros em cópias temporárias sem commitar defeitos. Distinguir simulação local de execução real no GitHub. Executar os testes de contrato sem segredos de nuvem. Em job isolado, aplicar as migrações e o seed da #5 em duas bases novas do próprio runner. Comparar esquema e carga ordenada com a fixture conhecida. Remover recursos mesmo em falha. Não acessar DEV, HML ou produção. Se os scripts ainda não existirem, declarar a integração pendente.
 - Interface de usuário fora do escopo.
 
 ## Critérios de aceite
@@ -58,6 +58,10 @@ Funcionalidade: Validação do pull request
     Dado PR com dados sintéticos sem secrets configurados
     Quando Inspecionar permissões e executar workflow
     Então Checks válidos passam com leitura de conteúdo sem acesso a segredos de produção, escrita ou deploy
+  Cenário: CT-001-026 · Reconstrução isolada na CI
+    Dado duas bases temporárias vazias no runner sem segredos de nuvem
+    Quando executar o comando de integração da #5 e simular divergência em uma cópia
+    Então bases corretas coincidem com a referência, divergência falha e ambas são removidas em qualquer resultado
 ```
 
 ## Tarefas técnicas

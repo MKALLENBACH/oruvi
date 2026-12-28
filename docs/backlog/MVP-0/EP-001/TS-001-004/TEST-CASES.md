@@ -9,5 +9,6 @@
 | CT-001-022 | Manifesto de cópia isolada divergente do lockfile | Instalar como na CI | Falha antes dos checks dependentes e lockfile intacto |
 | CT-001-023 | Cópias com infração de lint e de formatação separadas | Executar ESLint e Prettier em modo de verificação | Cada verificador detecta sua infração e não modifica arquivos |
 | CT-001-024 | PR com dados sintéticos sem secrets configurados | Inspecionar permissões e executar workflow | Checks válidos passam com leitura de conteúdo sem acesso a segredos de produção, escrita ou deploy |
+| CT-001-026 | Duas bases descartáveis na CI sem segredos | Comparar estrutura e carga com a referência e induzir divergência em uma cópia | Paridade passa, divergência falha e recursos são removidos nos dois caminhos |
 
 Execução pendente. Registrar versão, comando, resultado real e evidência em REVIEW.md.
