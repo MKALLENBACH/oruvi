@@ -8,4 +8,16 @@ Criar os manifestos do workspace e configuração Turbo. Validar descoberta de p
 
 Exclua do escopo os seguintes itens. Aplicativos, banco remoto e pipeline.
 
-Execute CT-001-001 e CT-001-002 em ambiente isolado. Rode `python3 scripts/check_docs.py` desde a raiz. Registre resultados em IMPLEMENTATION-REPORT.md. Deixe revisão e QA para contextos separados.
+## Execução
+
+1. Consulte [arquitetura](../../../../architecture/ARCHITECTURE.md), [regras](../../../../business-rules/README.md) e [fluxo](../../../../standards/WORKFLOW.md). Verifique a aprovação, as dependências integradas e o estado Ready for Development antes de iniciar. Se faltar algo, descreva o bloqueio.
+2. Apresente o plano, arquivos afetados e riscos. Trabalhe em `feat/ts-001-001-workspace` a partir da main atualizada. Preserve alterações alheias.
+3. Implemente somente esta história e os contratos a seguir.
+
+- Fixar Node.js 24 LTS e versões exatas de pnpm e Turbo. Declarar a raiz privada, engines e packageManager. Rejeitar Node incompatível na instalação.
+- Configurar pnpm-workspace.yaml para apps/* e packages/*, turbo.json e lockfile único. Preservar docs e supabase. Manter Android no Gradle.
+- Configurar ESLint e Prettier com comandos de verificação sem escrita. Documentar versões e instalação com pnpm install --frozen-lockfile. Validar a descoberta com pacote temporário fora do checkout principal.
+
+4. Automatize e execute CT-001-001, CT-001-002, CT-001-009, CT-001-010, CT-001-011 em isolamento. Use dados sintéticos. Rode `python3 scripts/check_docs.py` e os checks aplicáveis.
+5. Preencha [relatório](IMPLEMENTATION-REPORT.md) com versões, comandos, resultados por CT, limitações e roteiro de homologação. Identifique testes não executados.
+6. Prepare PR com Conventional Commits em inglês. Deixe revisão, QA e homologação para contextos independentes. Não aprove o próprio trabalho nem faça merge.
