@@ -24,4 +24,4 @@ Web em Next.js, TypeScript e Tailwind com shadcn/ui, Lucide, TanStack Query, Rea
 
 ## Limites de confiança
 
-Dados e chaves separados em local, homologação e produção. Usar Docker e Supabase CLI localmente. RLS por perfil e empresa. Identificadores UUID, eventos com hora UTC, apresentação local, valores em centavos, regras versionadas, estornos auditáveis. Testar com GitHub Actions, Vitest, Playwright, JUnit, Compose UI Test, Espresso quando aplicável, Bruno, pgTAP, k6 e axe-core. Regras do produto em [regras de negócio](../business-rules/README.md).
+Separar dados e chaves de desenvolvimento, homologação, produção e uso local opcional. Usar [Supabase Cloud DEV](ADR-001.md) para desenvolvimento e bases descartáveis para reconstrução em CI. RLS por perfil e empresa. Identificadores UUID, eventos com hora UTC, apresentação local, valores em centavos, regras versionadas, estornos auditáveis. Testar com GitHub Actions, Vitest, Playwright, JUnit, Compose UI Test, Espresso quando aplicável, Bruno, pgTAP, k6 e axe-core. Regras do produto em [regras de negócio](../business-rules/README.md).

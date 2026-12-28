@@ -1,8 +1,10 @@
 # Executar TS-001-002 · Separar configurações de ambiente
 
+> O PR #8 encerrou a #4 com três ambientes. A [ADR-001](../../../../architecture/ADR-001.md) amplia o contrato. Implementar e testar development na #5. Preservar o relatório histórico da #4.
+
 Leia AGENTS.md, o [épico](../EP-001.md), a [história](STORY.md), os [testes](TEST-CASES.md) e o [modelo compartilhado](../../../../prompts/IMPLEMENTATION.md). Confirme a prontidão e as dependências (TS-001-001).
 
-Objetivo · Distinguir local, homologação e produção sem incluir valores reais.
+Objetivo · Distinguir local, desenvolvimento remoto, homologação e produção sem incluir valores reais.
 
 Definir contrato de ambiente. Implementar validação e exemplos. Cobrir nomes inválidos e valores ausentes. Validar a configuração sem revelar segredos nos erros. Documentar nomes e exemplos fictícios.
 
@@ -11,10 +13,10 @@ Exclua do escopo os seguintes itens. Provisionamento remoto e credenciais reais.
 ## Execução
 
 1. Consulte [arquitetura](../../../../architecture/ARCHITECTURE.md), [regras](../../../../business-rules/README.md) e [fluxo](../../../../standards/WORKFLOW.md). Verifique a aprovação, as dependências integradas e o estado Ready for Development antes de iniciar. Se faltar algo, descreva o bloqueio.
-2. Apresente o plano, arquivos afetados e riscos. Trabalhe em `feat/ts-001-002-environment` a partir da main atualizada. Preserve alterações alheias.
+2. Apresente o plano, arquivos afetados e riscos. Para a extensão atual, siga o [prompt da #5](../TS-001-003/PROMPT.md) e sua branch. Não reabra a entrega original. Preserve alterações alheias.
 3. Implemente somente esta história e os contratos a seguir.
 
-- Criar pacote compartilhado de configuração TypeScript com Zod e testes Vitest. Exigir APP_ENV com valor local, staging ou production e SUPABASE_URL explícita. Aceitar apenas loopback em local e HTTPS de host autorizado do ambiente nos demais. Sem host autorizado, recusar. Não fazer chamadas de rede durante a validação.
+- Criar pacote compartilhado de configuração TypeScript com Zod e testes Vitest. Exigir APP_ENV com valor local, development, staging ou production e SUPABASE_URL explícita. Aceitar apenas loopback em local e HTTPS de host autorizado do ambiente nos demais. Sem host autorizado, recusar. Não fazer chamadas de rede durante a validação.
 - Selecionar uma única fonte por ambiente. Não mesclar credenciais entre ambientes. Retornar apenas campos previstos e separar valores privados do contrato público.
 - Versionar .env.example com valores fictícios. Manter arquivos reais ignorados. Informar somente nomes de campos e categorias de erro. Aplicar o limite de cobertura do fluxo.
 

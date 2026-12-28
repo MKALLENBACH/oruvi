@@ -1,10 +1,12 @@
 # TS-001-002 · Separar configurações de ambiente
 
+> O PR #8 encerrou a #4 com três ambientes. A [ADR-001](../../../../architecture/ADR-001.md) amplia o contrato. Implementar e testar development na #5. Preservar o relatório histórico da #4.
+
 [EP-001](../EP-001.md) · MVP 0 · Core · Requisitos aprovados
 
 Dependências · TS-001-001
 
-Distinguir local, homologação e produção sem incluir valores reais.
+Distinguir local, desenvolvimento remoto, homologação e produção sem incluir valores reais.
 
 Tipo técnico · Prioridade alta · 3 SP · [Fluxo](../../../../standards/WORKFLOW.md)
 
@@ -12,9 +14,9 @@ Como desenvolvedor, quero selecionar o ambiente de forma explícita para evitar 
 
 ## Contrato e requisitos
 
-- RN-001-002 · Permitir local, homologação e produção. Não assumir produção quando faltar configuração.
+- RN-001-002 · Permitir local, desenvolvimento remoto, homologação e produção. Não assumir produção quando faltar configuração.
 - RNF-001-002 · Validar a configuração sem revelar segredos nos erros. Documentar nomes e exemplos fictícios.
-- Criar pacote compartilhado de configuração TypeScript com Zod e testes Vitest. Exigir APP_ENV com valor local, staging ou production e SUPABASE_URL explícita. Aceitar apenas loopback em local e HTTPS de host autorizado do ambiente nos demais. Sem host autorizado, recusar. Não fazer chamadas de rede durante a validação.
+- Criar pacote compartilhado de configuração TypeScript com Zod e testes Vitest. Exigir APP_ENV com valor local, development, staging ou production e SUPABASE_URL explícita. Aceitar apenas loopback em local e HTTPS de host autorizado do ambiente nos demais. Sem host autorizado, recusar. Não fazer chamadas de rede durante a validação.
 - Selecionar uma única fonte por ambiente. Não mesclar credenciais entre ambientes. Retornar apenas campos previstos e separar valores privados do contrato público.
 - Versionar .env.example com valores fictícios. Manter arquivos reais ignorados. Informar somente nomes de campos e categorias de erro. Aplicar o limite de cobertura do fluxo.
 - Interface de usuário fora do escopo.
@@ -40,7 +42,7 @@ Funcionalidade: Seleção de ambiente
     Então Recusa indicando o campo ausente sem tentar conexão
 
   Cenário: CT-001-013 · Isolamento
-    Dado Três configurações fictícias distintas
+    Dado Quatro configurações fictícias distintas
     Quando Validar cada ambiente e trocar URLs entre eles
     Então Somente combinações autorizadas passam e o retorno contém apenas campos do ambiente escolhido
 

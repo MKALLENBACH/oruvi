@@ -56,4 +56,4 @@ EP-001 para épico, US-006-001 para história de usuário, TS-001-001 para técn
 - Node.js 24 LTS, pnpm, Turborepo, ESLint e Prettier. Fixar as versões compatíveis no repositório e reproduzi-las na CI.
 - Exigir no mínimo 80% de cobertura de linhas do código testável nos testes unitários. Incluir arquivos testáveis não importados. Documentar exclusões de artefatos gerados, declarações e configuração sem lógica. Enquanto não houver código testável, registrar a inaplicabilidade. Cobrir cenários críticos mesmo acima do limite.
 - Antes da TS-001-004, anexar os resultados dos comandos locais aplicáveis a cada PR. Validar o pipeline na TS-001-004 e repetir os checks integrados antes de encerrar o épico.
-- Usar Supabase local agora. Provisionar homologação antes do piloto integrado e produção antes da operação comercial, em entregas separadas.
+- Usar [Supabase Cloud DEV](../architecture/ADR-001.md) com dados sintéticos. Docker local é opcional. Bloquear reset remoto e manter os checks de PR sem credenciais de nuvem. Provisionar homologação antes do piloto integrado e produção antes da operação comercial, em entregas separadas.

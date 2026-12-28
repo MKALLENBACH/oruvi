@@ -52,6 +52,8 @@ O teste copia os caminhos registrados no Git para um diretório temporário. Inc
 
 ## Configuração de ambiente · TS-001-002
 
+**Transição para o Supabase Cloud** — A [ADR-001](docs/architecture/ADR-001.md) define oruvi-dev como destino de desenvolvimento. O contrato abaixo descreve o PR #8. A história #5 adicionará o seletor development e atualizará os exemplos. Até lá, mantenha local restrito ao loopback.
+
 O pacote privado `@oruvi/config` expõe TypeScript para consumidores do workspace. Passe a `loadPublicConfig` um único objeto de configuração por execução. Não mescle arquivos nem derive a política de autorização da URL recebida. O pacote não lê arquivos ou variáveis globais, não cria clientes e não abre conexões.
 
 | APP_ENV | SUPABASE_URL | Política |
