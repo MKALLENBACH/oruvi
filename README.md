@@ -3,7 +3,7 @@ ORUVI — Digital Advertising & Mobility Platform
 
 A ORUVI exibe campanhas em tablets voltados aos passageiros. O MVP 0 verifica a reprodução, a presença no banco traseiro e a conciliação de inserções mesmo quando a conexão cai.
 
-**Estado atual** · Planejamento e documentação. Ainda não há aplicação executável, infraestrutura provisionada ou testes de produto concluídos.
+**Estado atual** · Workspace, configuração de ambientes e rotina de Supabase local descartável. Ainda não há aplicação de produto ou infraestrutura remota provisionada.
 
 ## Comece aqui
 
@@ -84,3 +84,31 @@ const config = loadPublicConfig(source, policy);
 ```
 
 O resultado imutável contém apenas APP_ENV e SUPABASE_URL normalizada. Mantenha credenciais privadas no servidor, fora do objeto público e do Git. Erros de validação informam o campo e a categoria `required`, `invalid` ou `unauthorized`. Evite registrar a entrada original. O teste mede as linhas de todos os fontes TypeScript em src, inclusive os não importados, exceto declarações de tipo. O limite mínimo é 80%.
+
+## Supabase local descartável · TS-001-003
+
+Use os pré-requisitos do workspace e `pnpm install --frozen-lockfile` na raiz. O lockfile instala a Supabase CLI 2.122.1. Use Docker Desktop com containers Linux ou Docker Engine local, com o cliente `docker` no PATH e acesso ao socket padrão (`/var/run/docker.sock` ou pipe `docker_engine` no Windows). O primeiro início baixa imagens. Reserve as portas padrão do Supabase, incluindo 54321 e 54322. Use uma máquina de desenvolvimento isolada, sem expor portas à rede.
+
+Use um terminal limpo. Configure explicitamente os três valores abaixo. Em shell POSIX, use `export NOME=valor` para cada variável. Exemplo em PowerShell:
+
+```powershell
+$env:APP_ENV = "local"
+$env:SUPABASE_URL = "http://127.0.0.1:54321"
+$env:ORUVI_DISPOSABLE_PROJECT = "oruvi-disposable"
+docker info
+pnpm supabase:start
+pnpm supabase:status
+```
+
+**A reconstrução apaga os dados locais de oruvi-disposable.** Reserve esse projeto exclusivamente para testes. Não execute em paralelo, nem reutilize o nome para uma base persistente. O script aceita apenas os valores acima, sem argumentos extras, variáveis PG*, DOCKER_*, DATABASE_URL, DB_URL ou outras SUPABASE_*. Copia a configuração, migrações e seed para um diretório temporário sem arquivos de vínculo ou .env. Antes de cada `db reset --local`, confere nome, rótulo de projeto, execução e porta publicada do container. A API não expõe o esquema oruvi_test. A tabela sintética usa RLS sem políticas para os clientes.
+
+```sh
+pnpm test:supabase
+pnpm supabase:reset
+pnpm test:supabase:integration
+pnpm supabase:stop
+```
+
+O teste unitário independe do Docker. A integração requer a instância iniciada. Compara dois resets limpos por dump do esquema e por duas linhas ordenadas com UUIDs e valores fixos. Entre eles, insere SQL inválido apenas na cópia temporária, exige o nome da migração na falha e verifica que a tabela continua vazia. Em caso de interrupção, repita o reset antes de usar a base. O encerramento normal preserva o volume local.
+
+Para diagnosticar, verifique `docker version`, `docker info`, `pnpm exec supabase --version`, `pnpm supabase:status` e `docker ps --filter name=supabase_db_oruvi-disposable --format "{{.Names}} {{.Status}} {{.Ports}}"`. Se faltar o daemon, inicie o Docker e aguarde a disponibilidade. Em caso de conflito, confira portas, identidade e estado do projeto antes de tentar novamente. Use apenas saídas sanitizadas nas evidências. A CLI direta pode mostrar chaves e URLs com credenciais.

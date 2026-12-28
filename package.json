@@ -11,12 +11,20 @@
     "format:check": "prettier --check .",
     "test:workspace": "python3 scripts/test_workspace.py",
     "typecheck": "pnpm --filter @oruvi/config typecheck",
-    "test:config": "pnpm --filter @oruvi/config test"
+    "test:config": "pnpm --filter @oruvi/config test",
+    "supabase:start": "node scripts/supabase-local.mjs start",
+    "supabase:status": "node scripts/supabase-local.mjs status",
+    "supabase:reset": "node scripts/supabase-local.mjs reset",
+    "supabase:stop": "node scripts/supabase-local.mjs stop",
+    "test:supabase": "node --test --experimental-test-coverage --test-coverage-lines=80 --test-coverage-include=scripts/supabase-local.mjs --test-coverage-include=scripts/verify-supabase.mjs scripts/supabase-local.test.mjs",
+    "test:supabase:integration": "node scripts/supabase-local.mjs verify"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "eslint": "10.17.0",
     "prettier": "3.8.1",
+    "smol-toml": "1.6.0",
+    "supabase": "2.122.1",
     "turbo": "2.8.3"
   }
 }
