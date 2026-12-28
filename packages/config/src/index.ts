@@ -1,9 +1,10 @@
 import { z } from "zod";
 
-const environments = z.enum(["local", "staging", "production"]);
-type Environment = z.infer<typeof environments>;
+const remote = ["development", "staging", "production"] as const;
+const environments = z.enum(["local", ...remote]);
+export type Environment = z.infer<typeof environments>;
 export type TrustedHosts = Readonly<
-  Partial<Record<Exclude<Environment, "local">, string>>
+  Partial<Record<(typeof remote)[number], string>> & { developmentRef?: string }
 >;
 export type PublicConfig = Readonly<{
   APP_ENV: Environment;
@@ -33,14 +34,22 @@ function validateOrigin(
     if (!["localhost", "127.0.0.1", "[::1]"].includes(host))
       throw new Error("SUPABASE_URL: unauthorized");
   } else {
-    const other = env === "staging" ? "production" : "staging";
-    const expected = hosts[env]?.toLowerCase();
+    const authorized = remote.flatMap((name) => {
+      const value = hosts[name];
+      if (value === undefined) return [];
+      if (
+        typeof value !== "string" ||
+        value.endsWith(".") ||
+        !z.hostname().safeParse(value).success
+      )
+        throw new Error("SUPABASE_URL: unauthorized");
+      return [value.toLowerCase()];
+    });
     if (
       url.protocol !== "https:" ||
       url.port ||
-      !expected ||
-      host !== expected ||
-      host === hosts[other]?.toLowerCase() ||
+      host !== hosts[env]?.toLowerCase() ||
+      new Set(authorized).size !== authorized.length ||
       !host.includes(".") ||
       !/[a-z]$/.test(host) ||
       host.endsWith(".localhost")
@@ -51,7 +60,7 @@ function validateOrigin(
   return url.origin;
 }
 
-/** Read only the two public fields from a single source. Hosts come from deployment policy. */
+/** Validate a single source against an independent deployment policy. */
 export function loadPublicConfig(
   source: Readonly<Record<string, unknown>>,
   hosts: TrustedHosts = {},
@@ -61,5 +70,17 @@ export function loadPublicConfig(
   const env = environments.safeParse(selected);
   if (!env.success) throw new Error("APP_ENV: invalid");
   const origin = validateOrigin(source.SUPABASE_URL, env.data, hosts);
+  if (env.data === "development") {
+    const ref = source.SUPABASE_PROJECT_REF;
+    if (missing(ref)) throw new Error("SUPABASE_PROJECT_REF: required");
+    if (
+      typeof ref !== "string" ||
+      !/^[a-z0-9]{20}$/.test(ref) ||
+      ref !== hosts.developmentRef ||
+      new URL(origin).hostname !== ref + ".supabase.co"
+    ) {
+      throw new Error("SUPABASE_PROJECT_REF: unauthorized");
+    }
+  }
   return Object.freeze({ APP_ENV: env.data, SUPABASE_URL: origin });
 }
