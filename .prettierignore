@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+*.md
+docs/
+apps/screen-android/
+supabase/
+dist/
+coverage/
+.turbo/
+.next/
