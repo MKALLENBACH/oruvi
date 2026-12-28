@@ -49,3 +49,38 @@ NODE22_BIN="$(nvm which 22)" pnpm test:workspace
 ```
 
 O teste copia os caminhos registrados no Git para um diretório temporário. Inclua novos arquivos no índice antes de testar. A instalação congelada, as falhas induzidas e o pacote sintético são exercitados nessa cópia. Nenhum pacote de exemplo é publicado ou mantido no projeto.
+
+## Configuração de ambiente · TS-001-002
+
+O pacote privado `@oruvi/config` expõe TypeScript para consumidores do workspace. Passe a `loadPublicConfig` um único objeto de configuração por execução. Não mescle arquivos nem derive a política de autorização da URL recebida. O pacote não lê arquivos ou variáveis globais, não cria clientes e não abre conexões.
+
+| APP_ENV | SUPABASE_URL | Política |
+|---|---|---|
+| local | http://127.0.0.1:54321 | HTTP ou HTTPS em localhost, 127.0.0.1 ou [::1], com porta opcional |
+| staging | https://stage.example.invalid | HTTPS no host autorizado de homologação, porta padrão |
+| production | https://prod.example.invalid | HTTPS no host autorizado de produção, porta padrão |
+
+Os endereços remotos são fictícios. A implantação deve fornecer os nomes de hosts confiáveis separadamente, sem protocolo ou caminho. A ausência de autorização bloqueia o ambiente remoto. Não compartilhe o mesmo host entre homologação e produção. Não são aceitos credenciais embutidas, parâmetros, fragmentos ou caminhos além da raiz.
+
+Para testar o exemplo local após a instalação, use Node 24 na raiz.
+
+```sh
+node --env-file=.env.example --input-type=module -e '
+  import { loadPublicConfig } from "./packages/config/src/index.ts";
+  loadPublicConfig(process.env);
+'
+pnpm typecheck
+pnpm test:config
+```
+
+O Node dá precedência às variáveis já exportadas. Execute o exemplo em um shell sem APP_ENV e SUPABASE_URL preexistentes. Para testar homologação com uma fonte sintética em um consumidor TypeScript, use o contrato abaixo.
+
+```ts
+import { loadPublicConfig } from "@oruvi/config";
+
+const policy = { staging: "stage.example.invalid", production: "prod.example.invalid" };
+const source = { APP_ENV: "staging", SUPABASE_URL: "https://stage.example.invalid" };
+const config = loadPublicConfig(source, policy);
+```
+
+O resultado imutável contém apenas APP_ENV e SUPABASE_URL normalizada. Mantenha credenciais privadas no servidor, fora do objeto público e do Git. Erros de validação informam o campo e a categoria `required`, `invalid` ou `unauthorized`. Evite registrar a entrada original. O teste mede as linhas de todos os fontes TypeScript em src, inclusive os não importados, exceto declarações de tipo. O limite mínimo é 80%.
