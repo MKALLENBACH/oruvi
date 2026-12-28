@@ -1,0 +1,54 @@
+ID,Epic,Module,Title,Status,DependsOn,Path
+TS-001-001,EP-001,Core,Criar workspace e convenções,Refinement,—,docs/backlog/MVP-0/EP-001/TS-001-001/STORY.md
+TS-001-002,EP-001,Core,Separar configurações de ambiente,Refinement,TS-001-001,docs/backlog/MVP-0/EP-001/TS-001-002/STORY.md
+TS-001-003,EP-001,Core,Inicializar Supabase local,Refinement,TS-001-002,docs/backlog/MVP-0/EP-001/TS-001-003/STORY.md
+TS-001-004,EP-001,Core,Automatizar verificações de pull request,Refinement,"TS-001-001, TS-001-002",docs/backlog/MVP-0/EP-001/TS-001-004/STORY.md
+US-002-001,EP-002,Core,Autenticar administrador,Backlog,TS-001-003,docs/backlog/MVP-0/EP-002/US-002-001/STORY.md
+TS-002-002,EP-002,Core,Restringir acesso por perfil,Backlog,US-002-001,docs/backlog/MVP-0/EP-002/TS-002-002/STORY.md
+TS-002-003,EP-002,Core,Provar isolamento de organizações,Backlog,TS-002-002,docs/backlog/MVP-0/EP-002/TS-002-003/STORY.md
+US-003-001,EP-003,Admin,Cadastrar tablet e vínculo,Backlog,TS-002-002,docs/backlog/MVP-0/EP-003/US-003-001/STORY.md
+US-003-002,EP-003,Admin,Ativar com código temporário,Backlog,US-003-001,docs/backlog/MVP-0/EP-003/US-003-002/STORY.md
+TS-003-003,EP-003,Admin,Provisionar credencial Android,Backlog,"US-003-002, TS-004-001",docs/backlog/MVP-0/EP-003/TS-003-003/STORY.md
+US-003-004,EP-003,Admin,Revogar autorização,Backlog,TS-003-003,docs/backlog/MVP-0/EP-003/US-003-004/STORY.md
+TS-004-001,EP-004,Screen,Preparar aplicativo Android,Backlog,TS-001-002,docs/backlog/MVP-0/EP-004/TS-004-001/STORY.md
+US-004-002,EP-004,Screen,Manter tela e modo quiosque,Backlog,TS-004-001,docs/backlog/MVP-0/EP-004/US-004-002/STORY.md
+TS-004-003,EP-004,Screen,Ensaiar ciclo de energia,Backlog,"US-004-002, US-009-001",docs/backlog/MVP-0/EP-004/TS-004-003/STORY.md
+US-004-004,EP-004,Screen,Reduzir brilho em espera,Backlog,"US-004-002, TS-007-002",docs/backlog/MVP-0/EP-004/US-004-004/STORY.md
+TS-005-001,EP-005,Screen,Persistir manifesto local,Backlog,"TS-004-001, US-013-003",docs/backlog/MVP-0/EP-005/TS-005-001/STORY.md
+TS-005-002,EP-005,Screen,Baixar mídias com validação,Backlog,TS-005-001,docs/backlog/MVP-0/EP-005/TS-005-002/STORY.md
+TS-005-003,EP-005,Screen,Recuperar falha de arquivo,Backlog,TS-005-002,docs/backlog/MVP-0/EP-005/TS-005-003/STORY.md
+TS-005-004,EP-005,Screen,Administrar espaço local,Backlog,TS-005-002,docs/backlog/MVP-0/EP-005/TS-005-004/STORY.md
+US-006-001,EP-006,Screen,Reproduzir anúncios locais,Backlog,"US-004-002, TS-005-002",docs/backlog/MVP-0/EP-006/US-006-001/STORY.md
+US-006-002,EP-006,Screen,Intercalar conteúdo editorial,Backlog,US-006-001,docs/backlog/MVP-0/EP-006/US-006-002/STORY.md
+TS-006-003,EP-006,Screen,Priorizar campanhas elegíveis,Backlog,"US-006-002, TS-010-001",docs/backlog/MVP-0/EP-006/TS-006-003/STORY.md
+US-006-004,EP-006,Screen,Garantir continuidade da tela,Backlog,"TS-006-003, TS-005-003, US-009-001",docs/backlog/MVP-0/EP-006/US-006-004/STORY.md
+TS-007-001,EP-007,Screen,Conectar radar em bancada,Backlog,TS-004-001,docs/backlog/MVP-0/EP-007/TS-007-001/STORY.md
+TS-007-002,EP-007,Screen,Classificar leitura do radar,Backlog,TS-007-001,docs/backlog/MVP-0/EP-007/TS-007-002/STORY.md
+US-007-003,EP-007,Screen,Tratar desconexão do sensor,Backlog,"TS-007-002, US-009-001",docs/backlog/MVP-0/EP-007/US-007-003/STORY.md
+TS-007-004,EP-007,Screen,Medir precisão por sete dias,Backlog,US-007-003,docs/backlog/MVP-0/EP-007/TS-007-004/STORY.md
+TS-008-001,EP-008,Screen,Classificar movimento,Backlog,TS-004-001,docs/backlog/MVP-0/EP-008/TS-008-001/STORY.md
+US-008-002,EP-008,Screen,Registrar município efetivo,Backlog,TS-008-001,docs/backlog/MVP-0/EP-008/US-008-002/STORY.md
+US-008-003,EP-008,Screen,Preservar cobertura do piloto,Backlog,"US-008-002, US-006-001",docs/backlog/MVP-0/EP-008/US-008-003/STORY.md
+US-009-001,EP-009,Screen,Abrir e encerrar sessão,Backlog,TS-007-002,docs/backlog/MVP-0/EP-009/US-009-001/STORY.md
+TS-009-002,EP-009,Screen,Estabilizar sessões,Backlog,US-009-001,docs/backlog/MVP-0/EP-009/TS-009-002/STORY.md
+TS-009-003,EP-009,Screen,Retomar após reinício,Backlog,TS-009-002,docs/backlog/MVP-0/EP-009/TS-009-003/STORY.md
+TS-010-001,EP-010,Core,Reservar cotas por dispositivo,Backlog,"TS-003-003, US-013-002",docs/backlog/MVP-0/EP-010/TS-010-001/STORY.md
+US-010-002,EP-010,Core,Registrar reprodução integral,Backlog,"US-006-004, TS-009-002",docs/backlog/MVP-0/EP-010/US-010-002/STORY.md
+TS-010-003,EP-010,Core,Validar e debitar uma vez,Backlog,US-010-002,docs/backlog/MVP-0/EP-010/TS-010-003/STORY.md
+TS-010-004,EP-010,Core,Conciliar cotas expiradas,Backlog,"TS-010-003, TS-011-002",docs/backlog/MVP-0/EP-010/TS-010-004/STORY.md
+TS-011-001,EP-011,Core e Screen,Manter fila persistente,Backlog,"TS-004-001, TS-001-003",docs/backlog/MVP-0/EP-011/TS-011-001/STORY.md
+TS-011-002,EP-011,Core e Screen,Sincronizar lotes após falha,Backlog,"TS-011-001, TS-010-003",docs/backlog/MVP-0/EP-011/TS-011-002/STORY.md
+US-011-003,EP-011,Core e Screen,Aplicar limite de 48 horas,Backlog,"TS-005-002, US-006-001",docs/backlog/MVP-0/EP-011/US-011-003/STORY.md
+TS-011-004,EP-011,Core e Screen,Atualizar programação e parâmetros,Backlog,"TS-011-001, TS-005-002",docs/backlog/MVP-0/EP-011/TS-011-004/STORY.md
+US-012-001,EP-012,Core,Iniciar tempo remunerável,Backlog,"TS-008-001, US-009-001",docs/backlog/MVP-0/EP-012/US-012-001/STORY.md
+US-012-002,EP-012,Core,Pausar em parada prolongada,Backlog,US-012-001,docs/backlog/MVP-0/EP-012/US-012-002/STORY.md
+TS-012-003,EP-012,Core,Conciliar períodos de tempo,Backlog,"US-012-002, TS-011-001",docs/backlog/MVP-0/EP-012/TS-012-003/STORY.md
+US-012-004,EP-012,Core,Consultar extrato de teste,Backlog,"TS-012-003, TS-002-002",docs/backlog/MVP-0/EP-012/US-012-004/STORY.md
+US-013-001,EP-013,Admin,Cadastrar campanha de teste,Backlog,TS-002-002,docs/backlog/MVP-0/EP-013/US-013-001/STORY.md
+US-013-002,EP-013,Admin,Definir peça e quantidade,Backlog,US-013-001,docs/backlog/MVP-0/EP-013/US-013-002/STORY.md
+US-013-003,EP-013,Admin,Publicar programação versionada,Backlog,"US-013-002, US-003-002",docs/backlog/MVP-0/EP-013/US-013-003/STORY.md
+US-013-004,EP-013,Admin,Interromper campanha,Backlog,"US-013-003, TS-011-004",docs/backlog/MVP-0/EP-013/US-013-004/STORY.md
+TS-014-001,EP-014,Admin,Enviar telemetria,Backlog,"TS-003-003, TS-011-001",docs/backlog/MVP-0/EP-014/TS-014-001/STORY.md
+US-014-002,EP-014,Admin,Consultar frota,Backlog,TS-014-001,docs/backlog/MVP-0/EP-014/US-014-002/STORY.md
+US-014-003,EP-014,Admin,Sinalizar incidentes críticos,Backlog,"US-014-002, US-007-003",docs/backlog/MVP-0/EP-014/US-014-003/STORY.md
+US-014-004,EP-014,Admin,Consolidar evidências do piloto,Backlog,"US-014-003, TS-010-004, US-012-004, TS-007-004, US-008-003, US-011-003, TS-004-003",docs/backlog/MVP-0/EP-014/US-014-004/STORY.md
