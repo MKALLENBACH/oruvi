@@ -48,3 +48,12 @@ EP-001 para épico, US-006-001 para história de usuário, TS-001-001 para técn
 5. O responsável pelo produto homologa e encerra. Falhas voltam para correção com um teste de regressão.
 
 [Modelos de história](../templates/STORY.md) · [Análise](../prompts/ANALYSIS.md) · [Implementação](../prompts/IMPLEMENTATION.md) · [Revisão](../prompts/CODE-REVIEW.md) · [QA](../prompts/QA.md) · [Correção](../prompts/BUGFIX.md)
+
+## Decisões do EP-001
+
+- Uma branch de implementação por história, a partir da main atualizada. Use Conventional Commits em inglês e squash and merge após a aprovação humana.
+- A main permanece sem proteção nesta etapa. Os checks sinalizam falhas. Cabe ao responsável impedir a integração com falhas. Não alterar regras de branch nem configurar merge automático.
+- Node.js 24 LTS, pnpm, Turborepo, ESLint e Prettier. Fixar as versões compatíveis no repositório e reproduzi-las na CI.
+- Exigir no mínimo 80% de cobertura de linhas do código testável nos testes unitários. Incluir arquivos testáveis não importados. Documentar exclusões de artefatos gerados, declarações e configuração sem lógica. Enquanto não houver código testável, registrar a inaplicabilidade. Cobrir cenários críticos mesmo acima do limite.
+- Antes da TS-001-004, anexar os resultados dos comandos locais aplicáveis a cada PR. Validar o pipeline na TS-001-004 e repetir os checks integrados antes de encerrar o épico.
+- Usar Supabase local agora. Provisionar homologação antes do piloto integrado e produção antes da operação comercial, em entregas separadas.
