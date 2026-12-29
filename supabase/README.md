@@ -40,7 +40,9 @@ pnpm supabase:preview
 
 A rotina valida os parâmetros e o endpoint salvo, inicia uma sessão efêmera do app-server do Codex e confere a URL efetiva, OAuth e catálogo de ferramentas antes do SQL. O cliente usa somente execute_sql com consultas fixas de leitura e list_migrations. Exige transaction_read_only ativo. Foi verificado com Codex CLI 0.180.0-alpha.5.1. O protocolo do app-server é experimental. Alterações de formato, de escopo ou de ferramentas podem bloquear a consulta.
 
-A prévia compara o histórico remoto com o início da sequência de arquivos locais e verifica a presença de oruvi_test.fixture. Mostra os arquivos pendentes. A comparação de versões e nomes não detecta alterações no conteúdo de uma migração já aplicada. Revise o SQL no Git. Preserve versões aplicadas e faça correções por nova migração.
+A prévia compara o histórico remoto com o início da sequência de arquivos locais. Antes da versão `20261228000100`, tanto o esquema `oruvi_test` quanto a tabela `oruvi_test.fixture` devem estar ausentes. Com a versão registrada, ambos devem existir. Uma resposta incompleta ou divergente interrompe a prévia e a verificação da fixture. Se apenas o esquema existir, investigue a origem dele com o responsável antes de prosseguir.
+
+A prévia mostra os arquivos pendentes. A comparação de versões e nomes não detecta alterações no conteúdo de uma migração já aplicada. Revise o SQL no Git. Preserve versões aplicadas e faça correções por nova migração.
 
 Em caso de erro, confirme a rede, a disponibilidade do projeto, a versão do Codex, a política e o OAuth. Repita o diagnóstico e a prévia no mesmo DEV. Se o histórico divergir, interrompa a operação e reconcilie com o responsável. Continue com os contratos offline enquanto o serviço estiver indisponível. Registre apenas a categoria da falha, a versão e o resultado dos testes.
 

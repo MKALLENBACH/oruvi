@@ -18,7 +18,14 @@ const env = {
   SUPABASE_PROJECT_REF: ref,
 };
 const migration = { version: "20261228000100" };
-const status = { ok: 1, read_only: "on", version: 170012, present: true };
+const status = {
+  ok: 1,
+  read_only: "on",
+  version: 170012,
+  schema_present: true,
+  present: true,
+};
+const emptyStatus = { ...status, schema_present: false, present: false };
 const access = { rls: true, anon: false, authenticated: false };
 const fixture = [
   { id: "00000000-0000-4000-8000-000000000001", value: "alpha" },
@@ -83,13 +90,14 @@ test("CT-001-019 rejects ambiguous input or overrides without connecting", async
 
 function adapter({
   probe = status,
+  probeRows = [probe],
   history = [migration],
   grants = access,
   rows = fixture,
 } = {}) {
   return (project, inspect) => {
     assert.equal(project, ref);
-    const results = [[probe], [grants], rows];
+    const results = [probeRows, [grants], rows];
     return inspect({
       history: async () => history,
       sql: async (query) => {
@@ -99,8 +107,55 @@ function adapter({
     });
   };
 }
+
+test("CT-001-005 preview rejects an orphan schema before the first migration", async () => {
+  const probe = { ...status, schema_present: true, present: false };
+  await assert.rejects(
+    runDev(["preview"], env, policy, adapter({ probe, history: [] })),
+    /Divergência entre histórico e esquema/,
+  );
+});
+
+test("CT-001-005 rejects inconsistent schema, table and migration states", async () => {
+  for (const input of [
+    { probe: status, history: [] },
+    { probe: { ...status, schema_present: false }, history: [] },
+    { probe: emptyStatus },
+    { probe: { ...status, schema_present: false } },
+    { probe: { ...status, present: false } },
+    { history: [{ version: "20261228000101" }] },
+    { history: [{ ...migration, name: "other" }] },
+  ]) {
+    for (const action of ["preview", "verify"]) {
+      await assert.rejects(
+        runDev([action], env, policy, adapter(input)),
+        /Divergência/,
+      );
+    }
+  }
+});
+
+test("CT-001-005 preview fails closed on incomplete or ambiguous responses", async () => {
+  for (const input of [
+    { probeRows: [] },
+    { probeRows: [status, emptyStatus] },
+    { probe: null },
+    { probe: { ...status, schema_present: undefined } },
+    { probe: { ...status, present: undefined } },
+    { probe: { ...emptyStatus, schema_present: null }, history: [] },
+    { probe: { ...emptyStatus, present: "false" }, history: [] },
+    { history: null },
+    { history: [{}] },
+  ]) {
+    await assert.rejects(
+      runDev(["preview"], env, policy, adapter(input)),
+      /Conexão de leitura não confirmada|Divergência/,
+    );
+  }
+});
+
 test("CT-001-016 prepares diagnostic and migration preview entirely offline", async () => {
-  const empty = adapter({ probe: { ...status, present: false }, history: [] });
+  const empty = adapter({ probe: emptyStatus, history: [] });
   assert.match(await runDev(["diagnose"], env, policy, empty), /17\.12/);
   assert.match(
     await runDev(["preview"], env, policy, empty),
@@ -219,9 +274,14 @@ function transport(change = {}) {
       else {
         assert.equal(params.tool, "execute_sql");
         assert.match(params.arguments.query, /^select /);
+        assert.match(params.arguments.query, /to_regnamespace\('oruvi_test'\)/);
+        assert.match(
+          params.arguments.query,
+          /to_regclass\('oruvi_test\.fixture'\)/,
+        );
         const block =
           "<untrusted-data-ab12>\n" +
-          JSON.stringify([{ ...status, present: false }]) +
+          JSON.stringify([emptyStatus]) +
           "\n</untrusted-data-ab12>";
         result = { content: [{ text: JSON.stringify({ result: block }) }] };
       }

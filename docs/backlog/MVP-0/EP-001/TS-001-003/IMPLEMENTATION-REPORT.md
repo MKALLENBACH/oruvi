@@ -40,3 +40,37 @@ O endpoint restringe a referência. O catálogo de banco não confirma o nome ex
 1. Revisão independente do diff, do SQL, dos privilégios e da política. Reproduzir as suítes offline e a reconstrução em executor limpo.
 2. O operador confere o destino, histórico e prévias conforme o procedimento, solicita autorização explícita e somente então aplica a migração e a carga autorizadas no DEV.
 3. Repetir diagnóstico, prévia e CT-001-005. Registrar evidência sanitizada da fixture e do isolamento. Manter revisão, QA, integração na CI e homologação humana pendentes até validação em seus próprios contextos.
+
+## Correção da ressalva do PR #11 · CT-001-005
+
+A [revisão independente](REVIEW.md) registrada em `fce3799` identificou que a prévia tratava a ausência de `oruvi_test.fixture` e de histórico como suficiente para propor a primeira migração. Se apenas o esquema já existisse, `create schema oruvi_test` falharia com SQLSTATE `42P06` (`duplicate_schema`).
+
+- `scripts/supabase-dev.mjs` consulta `to_regnamespace('oruvi_test')` e confirma a tabela comum com `to_regclass` e `pg_class.relkind`. A prévia e a verificação exigem que as duas presenças coincidam com o registro da versão `20261228000100` no histórico validado. Ambas devem estar ausentes antes da migração e presentes depois. A rotina interrompe diante de respostas ambíguas, incompletas ou divergentes.
+- `scripts/supabase.test.mjs` atualiza as respostas simuladas, verifica o SQL enviado ao MCP e cobre as combinações de histórico, esquema e tabela, além de versões incorretas e dados faltantes.
+- `supabase/README.md` documenta o bloqueio. Este `IMPLEMENTATION-REPORT.md` registra a reprodução e a regressão. A migração e o arquivo de revisão permanecem idênticos aos de `fce3799`.
+
+### Reprodução antes e depois
+
+Comando executado nas duas etapas em Node 24.24.0.
+
+```sh
+node --test --test-name-pattern='rejects an orphan schema' scripts/supabase.test.mjs
+```
+
+1. Antes da correção, somente o teste havia sido alterado sobre `fce3799`. Com esquema presente, tabela ausente e histórico vazio, a promessa foi resolvida em vez de rejeitada. O teste falhou com `AssertionError [ERR_ASSERTION]: Missing expected rejection.`, 0/1 e código 1.
+2. Após a correção, a mesma entrada produziu `Divergência entre histórico e esquema.`. O mesmo teste passou, 1/1 e código 0.
+
+### Regressão da correção
+
+| Execução | Resultado |
+|---|---|
+| `pnpm test:supabase` | 10/10 offline. Cobertura de linhas de 93,79% no conjunto, 89,31% em supabase-dev.mjs e 98,64% em supabase-mcp.mjs. |
+| `pnpm test:config` | 25/25, 100% das linhas. |
+| `pnpm test:workspace` | 5/5, com Node 22.22.0 no cenário negativo. |
+| `pnpm test:supabase:rebuild` | Passou em PostgreSQL 17.12 nativo e descartável. CT-001-017 com 42601 e zero linhas. CT-001-018 com duas bases independentes, seed repetível, RLS e isolamento. |
+| `pnpm typecheck`, `pnpm lint`, `pnpm format:check` | Passaram. |
+| `python3 scripts/check_docs.py`, `git diff --check` | Passaram. |
+
+Em uma verificação local adicional, capturei o SELECT emitido por `runDev` e executei a consulta em transações de leitura em PostgreSQL 17.12 descartável. Os pares de presença (esquema, tabela) foram (falso, falso) em base vazia, (verdadeiro, falso) após criar apenas o esquema e (verdadeiro, verdadeiro) após aplicar a migração original em outra base. Na base com o esquema isolado, a migração original reproduziu `42P06`. O cluster temporário foi encerrado e removido.
+
+Os resultados de DEV acima são da implementação inicial. Esta correção foi validada offline e em PostgreSQL descartável. A nova revisão independente e o CT-001-005 real após autorização e aplicação em DEV continuam pendentes.

@@ -39,11 +39,14 @@ function plan(history) {
 }
 
 async function inspect(db, action) {
-  const [status] = await db.sql(
+  const probe = await db.sql(
     "select 1 as ok, current_setting('transaction_read_only') as read_only, " +
       "current_setting('server_version_num')::int as version, " +
-      "to_regclass('oruvi_test.fixture') is not null as present",
+      "to_regnamespace('oruvi_test') is not null as schema_present, " +
+      "exists (select 1 from pg_class where oid = to_regclass('oruvi_test.fixture') " +
+      "and relkind = 'r') as present",
   );
+  const status = Array.isArray(probe) && probe.length === 1 ? probe[0] : null;
   if (
     status?.ok !== 1 ||
     status.read_only !== "on" ||
@@ -61,9 +64,8 @@ async function inspect(db, action) {
   if (action === "diagnose") return diagnostic;
   const history = await db.history();
   const pending = plan(history);
-  if (
-    status.present !== history.some((item) => item.version === fixtureVersion)
-  ) {
+  const applied = history.some((item) => item.version === fixtureVersion);
+  if (status.schema_present !== applied || status.present !== applied) {
     throw new CheckError("Divergência entre histórico e esquema.");
   }
   if (action === "preview") {
