@@ -6,7 +6,7 @@ export default defineConfig({
       include: ["src/**/*.ts"],
       exclude: ["src/**/*.d.ts"],
       thresholds: { lines: 80 },
-      reporter: ["text"],
+      reporter: ["text", "json-summary"],
     },
   },
 });

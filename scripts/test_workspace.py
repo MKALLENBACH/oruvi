@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from test_ci_fixtures import verify_fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,7 +19,8 @@ def run(path, *args, failure=None, **env):
     if failure is None:
         ok = proc.returncode == 0
     else:
-        ok = proc.returncode != 0 and failure in output
+        reasons = (failure,) if isinstance(failure, str) else failure
+        ok = proc.returncode != 0 and all(reason in output for reason in reasons)
     if not ok:
         raise RuntimeError(f"{args} ({proc.returncode})\n{output}")
     return proc.stdout
@@ -54,7 +56,7 @@ def verify(path):
     if lock.read_bytes() != frozen:
         raise RuntimeError("Lockfile rewritten")
     manifest.write_bytes(original)
-    print("CT-001-002 OK")
+    print("CT-001-002 / CT-001-022 OK, outdated lockfile rejected and unchanged")
 
     node22 = Path(os.environ["NODE22_BIN"]).resolve()
     if not run(path, str(node22), "--version").startswith("v22."):
@@ -75,6 +77,7 @@ def verify(path):
     if sum(p.get("name") == name for p in packages) != 1 or plan["packages"].count(name) != 1:
         raise RuntimeError("Unexpected workspace discovery")
     print("CT-001-010 OK")
+    verify_fixtures(path, run)
 
 
 if __name__ == "__main__":
