@@ -1,0 +1,323 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  absolute,
+  empty,
+  idle,
+  Invalid,
+  makeAuth,
+  minute,
+  type Account,
+  type Context,
+  type Input,
+  type Metadata,
+  type Outcome,
+  type Provider,
+  type Store,
+} from "../src/auth";
+import { randomUUID } from "node:crypto";
+
+const email = "admin@example.invalid",
+  helper = "helper@example.invalid";
+const login = { action: "login", email, password: "correct" };
+const verify = { action: "verify", code: "123456" };
+const check = { action: "check" };
+function setup(enrolled = true) {
+  let time = Date.UTC(2026, 0, 1),
+    factor: string | undefined = enrolled ? randomUUID() : undefined;
+  const accounts = new Map<string, Account>();
+  const events: { event: Outcome; meta: Metadata; id?: string; at: number }[] =
+    [];
+  const store: Store = {
+    async run(key, meta, fn) {
+      const state = accounts.get(key) ?? empty();
+      accounts.set(key, state);
+      return fn(state, (event) =>
+        events.push({ event, meta, id: state.id, at: time }),
+      );
+    },
+  };
+  const person = (who: string) => ({
+    id: who === email ? "A" : "B",
+    email: who,
+    factor: who === email ? factor : "assistant",
+    assist: who === helper,
+  });
+  const provider: Provider = {
+    async login(who, password) {
+      if (![email, helper].includes(who) || password !== "correct")
+        throw new Invalid();
+      return {
+        user: person(who),
+        token: { access: who, refresh: "never-log", expires: time + minute },
+      };
+    },
+    async enroll() {
+      return { factor: randomUUID(), qr: "synthetic-qr" };
+    },
+    async verify(token, id, code) {
+      if (code !== "123456") throw new Invalid();
+      if (token.access === email) factor = id;
+      return token;
+    },
+    async current(token) {
+      token.expires = time + minute;
+      return person(token.access);
+    },
+    async remove() {
+      factor = undefined;
+    },
+    async revoke() {},
+  };
+  const auth = makeAuth(store, provider, "test-only", () => time);
+  function client() {
+    const ctx: Context = {
+      device: randomUUID(),
+      meta: { ip: "192.0.2.3", device: "Tablet", browser: "Edge" },
+    };
+    const call = async (input: Input) => {
+      const response = await auth(input, ctx);
+      if (response.cookie !== undefined) ctx.cookie = response.cookie;
+      return response.body;
+    };
+    return {
+      ctx,
+      call,
+      async signIn(who = email) {
+        await call({ ...login, email: who });
+        return call(verify);
+      },
+    };
+  }
+  return {
+    provider,
+    client,
+    events,
+    advance: (ms: number) => {
+      time += ms;
+    },
+    state: () => Array.from(accounts.values())[0],
+  };
+}
+describe("server contract", () => {
+  it("CT-002-001/003/019 gates enrollment, omission, invalid and expired codes", async () => {
+    const app = setup(false);
+    const { call } = app.client();
+    expect((await call(check)).step).toBe("expired");
+    expect(await call(login)).toMatchObject({
+      step: "enroll",
+      qr: "synthetic-qr",
+    });
+    expect((await call(verify)).codes).toHaveLength(10);
+    const second = app.client();
+    await second.call(login);
+    for (const code of ["", "000000", "999999"]) {
+      expect((await second.call({ action: "verify", code })).step).toBe(
+        "denied",
+      );
+      expect(app.state().sessions).toHaveLength(1);
+    }
+    app.advance(10 * minute);
+    expect((await second.call(verify)).step).toBe("expired");
+  });
+  it("CT-002-002/006 keeps credential failures generic and retries service failures", async () => {
+    const app = setup();
+    const { call } = app.client();
+    const bad = await call({ ...login, email: "unknown@example.invalid" });
+    expect(await call({ ...login, password: "x" })).toEqual(bad);
+    vi.spyOn(app.provider, "login").mockRejectedValueOnce(
+      new Error("never-log"),
+    );
+    expect((await call(login)).step).toBe("unavailable");
+    expect((await call(login)).step).toBe("totp");
+    expect((await call({ action: "cancel" })).step).toBe("signedOut");
+    expect((await call(check)).step).toBe("expired");
+  });
+  it("CT-002-004 local and global logout revoke even on provider outage", async () => {
+    const app = setup(),
+      a = app.client(),
+      b = app.client();
+    await a.signIn();
+    await b.signIn();
+    vi.spyOn(app.provider, "revoke").mockRejectedValue(new Error("offline"));
+    await a.call({ action: "logout" });
+    expect((await a.call(check)).step).toBe("expired");
+    expect((await b.call(check)).step).toBe("panel");
+    await a.signIn();
+    await b.call({ action: "logoutAll" });
+    expect((await a.call(check)).step).toBe("expired");
+    expect((await b.call(check)).step).toBe("expired");
+  });
+  it("CT-002-005 invalid renewal closes a protected session", async () => {
+    const app = setup(),
+      a = app.client();
+    await a.signIn();
+    vi.spyOn(app.provider, "current").mockRejectedValue(new Invalid());
+    expect((await a.call(check)).step).toBe("expired");
+    expect(app.state().sessions).toHaveLength(0);
+  });
+  it.each([-1, 0, 1])(
+    "CT-002-020 absolute limit plus %i ms even with activity",
+    async (delta) => {
+      const app = setup(),
+        a = app.client();
+      await a.signIn();
+      for (let i = 0; i < 35; i++) {
+        app.advance(20 * minute);
+        expect((await a.call({ action: "touch" })).step).toBe("panel");
+      }
+      app.advance(absolute - 700 * minute + delta);
+      expect((await a.call(check)).step).toBe(delta < 0 ? "panel" : "expired");
+    },
+  );
+  it.each([-1, 0, 1])(
+    "CT-002-021 passive checks do not extend idle deadline plus %i ms",
+    async (delta) => {
+      const app = setup(),
+        a = app.client();
+      await a.signIn();
+      app.advance(10 * minute);
+      expect((await a.call(check)).remaining).toBe(20 * minute);
+      app.advance(idle - 10 * minute + delta);
+      expect((await a.call(check)).step).toBe(delta < 0 ? "panel" : "expired");
+    },
+  );
+  it("CT-002-022 only disclose choices after TOTP, cancel or replace exactly one", async () => {
+    const app = setup(),
+      a = app.client(),
+      b = app.client(),
+      c = app.client();
+    await a.signIn();
+    await b.signIn();
+    expect(await c.call(login)).toEqual({ step: "totp" });
+    const choices = await c.call(verify);
+    expect(choices.options).toHaveLength(2);
+    expect(Object.keys(choices.options![0]).sort()).toEqual([
+      "choice",
+      "label",
+      "start",
+    ]);
+    expect(
+      (await c.call({ action: "choose", choice: randomUUID() })).step,
+    ).toBe("denied");
+    await c.call({ action: "cancel" });
+    expect((await a.call(check)).step).toBe("panel");
+    expect((await b.call(check)).step).toBe("panel");
+    const third = await c.signIn();
+    expect(
+      (await c.call({ action: "choose", choice: third.options![0].choice }))
+        .step,
+    ).toBe("panel");
+    expect((await a.call(check)).step).toBe("expired");
+    expect(app.state().sessions).toHaveLength(2);
+  });
+  it("CT-002-019 one-time codes, rebind and revoke old set", async () => {
+    const app = setup(false);
+    const a = app.client(),
+      b = app.client();
+    const codes = (await a.signIn()).codes!;
+    expect(new Set(codes).size).toBe(10);
+    expect(app.state().codes).toHaveLength(10);
+    expect(JSON.stringify(app.state())).not.toContain(codes[0]);
+    expect(await a.call(check)).not.toHaveProperty("codes");
+    await b.call(login);
+    expect((await b.call({ action: "recover", code: "wrong" })).step).toBe(
+      "denied",
+    );
+    expect((await b.call({ action: "recover", code: codes[0] })).step).toBe(
+      "enroll",
+    );
+    expect((await a.call(check)).step).toBe("expired");
+    expect(app.state().sessions).toHaveLength(0);
+    const next = await b.call(verify);
+    expect(next.codes).toHaveLength(10);
+    await a.call(login);
+    for (const code of codes.slice(0, 2))
+      expect((await a.call({ action: "recover", code })).step).toBe("denied");
+  });
+  it.each(["approve", "deny"])(
+    "CT-002-019 assisted recovery requires a distinct operator and new TOTP: %s",
+    async (action) => {
+      const app = setup(),
+        a = app.client(),
+        operator = app.client(),
+        regular = app.client();
+      await operator.signIn(helper);
+      await regular.signIn();
+      await a.call(login);
+      const { ticket } = await a.call({ action: "request" });
+      expect((await a.call({ action: "recover" })).step).toBe("waiting");
+      expect((await regular.call({ action, email, ticket })).step).toBe(
+        "denied",
+      );
+      expect((await operator.call({ action, email, ticket: "bad" })).step).toBe(
+        "denied",
+      );
+      expect((await operator.call({ action, email, ticket })).step).toBe(
+        "done",
+      );
+      expect((await operator.call({ action, email, ticket })).step).toBe(
+        "denied",
+      );
+      expect((await a.call({ action: "recover" })).step).toBe(
+        action === "approve" ? "enroll" : "denied",
+      );
+      if (action === "approve") {
+        expect((await regular.call(check)).step).toBe("expired");
+        expect((await a.call(verify)).step).toBe("codes");
+      }
+    },
+  );
+  it("CT-002-023 locks at 5/10/15/20/25, password does not reset, completed MFA resets", async () => {
+    const app = setup(),
+      a = app.client();
+    const wrong = { ...login, password: "wrong" };
+    for (const [level, duration] of [1, 5, 15, 60, 60].entries()) {
+      for (let j = 0; j < 4; j++) await a.call(wrong);
+      expect(app.state().failures).toBe(level * 5 + 4);
+      expect((await a.call(login)).step).toBe("totp");
+      expect((await a.call({ ...verify, code: "000000" })).step).toBe("denied");
+      expect(app.state().failures).toBe((level + 1) * 5);
+      app.advance(duration * minute - 1);
+      expect((await a.call(login)).step).toBe("denied");
+      app.advance(1);
+      expect((await a.call(login)).step).toBe("totp");
+      app.advance(1);
+      expect((await a.call(login)).step).toBe("totp");
+    }
+    await a.call(verify);
+    expect(app.state().failures).toBe(0);
+    expect(app.state().blockedUntil).toBe(0);
+  });
+  it.each([-1, 0, 1])(
+    "CT-002-023 resets at 24h without failures plus %i ms",
+    async (delta) => {
+      const app = setup(),
+        a = app.client();
+      for (let i = 0; i < 5; i++) await a.call({ ...login, password: "bad" });
+      app.advance(24 * 60 * minute + delta);
+      await a.call({ ...login, password: "bad" });
+      expect(app.state().failures).toBe(delta < 0 ? 6 : 1);
+    },
+  );
+  it("CT-002-024 audit includes minimum context without credentials, factors or codes", async () => {
+    const app = setup(false),
+      a = app.client();
+    const { codes } = await a.signIn();
+    await a.call({ action: "logout" });
+    for (let i = 0; i < 5; i++) await a.call({ ...login, password: "wrong" });
+    const log = JSON.stringify(app.events);
+    for (const s of [
+      "never-log",
+      "synthetic-qr",
+      "correct",
+      "wrong",
+      "123456",
+      ...codes!,
+    ])
+      expect(log).not.toContain(s);
+    expect(app.events.map((e) => e.event)).toEqual(
+      expect.arrayContaining(["success", "failure", "logout", "blocked"]),
+    );
+    expect(app.events[0]).toMatchObject({ meta: a.ctx.meta, id: "A" });
+  });
+});

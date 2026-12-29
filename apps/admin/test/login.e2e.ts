@@ -1,0 +1,146 @@
+import { test, expect, type Page } from "@playwright/test";
+import { AxeBuilder } from "@axe-core/playwright";
+import { join } from "node:path";
+import { mkdirSync } from "node:fs";
+const output = process.env.ADMIN_SCREENSHOTS;
+async function login(
+  page: Page,
+  email = "test@example.invalid",
+  password = "synthetic",
+) {
+  await page.getByLabel("E-mail").fill(email);
+  await page.locator("#password").fill(password);
+  await page.getByRole("button", { name: "Entrar" }).click();
+}
+async function confirm(page: Page) {
+  await page.locator("#code").fill("123456");
+  await page.getByRole("button", { name: "Continuar" }).click();
+}
+test("CT-002-001 · layout, themes, focus, labels and contrast", async ({
+  page,
+}) => {
+  for (const [name, width, height] of [
+    ["desktop", 1586, 992],
+    ["tablet", 820, 1180],
+    ["mobile", 390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    await page.evaluate(() => document.fonts.ready);
+    for (const [title, slug] of [
+      ["Claro", "light"],
+      ["Automático", "auto"],
+      ["Escuro", "dark"],
+    ]) {
+      const theme = page.getByRole("button", { name: title, exact: true });
+      await theme.click();
+      await expect(theme).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", slug);
+      await expect(page.getByLabel("E-mail")).toHaveValue("");
+      await expect(page.locator("#password")).toHaveValue("");
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <= innerWidth &&
+            document.querySelector("footer")!.getBoundingClientRect().bottom <=
+              innerHeight + 1,
+        ),
+      ).toBe(true);
+      const axe = await new AxeBuilder({ page })
+        .withRules([
+          "color-contrast",
+          "label",
+          "button-name",
+          "document-title",
+          "html-has-lang",
+        ])
+        .analyze();
+      expect(axe.violations.map((v) => v.id)).toEqual([]);
+      if (output) {
+        mkdirSync(output, { recursive: true });
+        await page.screenshot({
+          path: join(output, name + "-" + slug + ".png"),
+        });
+      }
+    }
+    await page.getByRole("button", { name: "Automático" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("E-mail")).toBeFocused();
+    expect(
+      await page
+        .locator(".field")
+        .first()
+        .evaluate((el) => getComputedStyle(el).outlineStyle),
+    ).not.toBe("none");
+  }
+});
+test("CT-002-002/003/006 · equivalent failures, direct route and retry", async ({
+  page,
+  request,
+}) => {
+  const direct = await request.get("/painel", { maxRedirects: 0 });
+  expect([307, 308]).toContain(direct.status());
+  expect(await direct.text()).not.toContain("Painel administrativo");
+  await page.goto("/painel");
+  await expect(page).toHaveURL(/\/$/);
+  await login(page, "unknown@example.invalid");
+  await expect(page.locator("form").getByRole("alert")).toContainText(
+    "Não foi possível",
+  );
+  const message = await page.locator("form").getByRole("alert").textContent();
+  await login(page, "test@example.invalid", "wrong");
+  await expect(page.locator("form").getByRole("alert")).toHaveText(message!);
+  await login(page, "offline@example.invalid");
+  await expect(page.locator("form").getByRole("alert")).toContainText(
+    "temporariamente",
+  );
+  await expect(page.getByRole("button", { name: "Entrar" })).toBeEnabled();
+});
+test("CT-002-001/004/019 · enrollment, protected HTML, recovery codes once, back, global exit", async ({
+  page,
+  browser,
+}) => {
+  await page.goto("/");
+  await login(page);
+  await expect(page.getByAltText(/QR Code/)).toBeVisible();
+  await page.goto("/painel");
+  await expect(page).toHaveURL(/status=expired$/);
+  await expect(page.getByText("Painel administrativo")).toHaveCount(0);
+  await login(page);
+  await page.locator("#code").fill("999999");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.locator("form").getByRole("alert")).toContainText(
+    "inválido",
+  );
+  await confirm(page);
+  await expect(page.locator(".codes li")).toHaveCount(10);
+  await page.reload();
+  await expect(page.locator(".codes")).toHaveCount(0);
+  await page.goto("/painel");
+  await expect(
+    page.getByRole("heading", { name: "Painel administrativo" }),
+  ).toBeVisible();
+  const other = await browser.newPage();
+  await other.goto("http://127.0.0.1:3427/");
+  await login(other);
+  await confirm(other);
+  await expect(other).toHaveURL(/painel$/);
+  await page.getByText("Sair deste dispositivo").click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goBack();
+  await page.goto("/painel");
+  await page.reload();
+  await expect(page.getByText("Painel administrativo")).toHaveCount(0);
+  await other.reload();
+  await expect(other.getByText("Painel administrativo")).toBeVisible();
+  await page.goto("/");
+  await login(page);
+  await confirm(page);
+  await expect(page).toHaveURL(/painel$/);
+  await other.getByText("Sair de todos os dispositivos").click();
+  await expect(other).toHaveURL(/\/$/);
+  await page.reload();
+  await expect(page).toHaveURL(/status=expired/);
+  await other.close();
+});

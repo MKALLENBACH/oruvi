@@ -1,0 +1,143 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  act,
+} from "@testing-library/react";
+import { Login } from "../app/login";
+import { Panel } from "../app/panel";
+import { Theme } from "../app/theme";
+import Page from "../app/page";
+import * as api from "../app/request";
+import type { Decision } from "../src/auth";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+const button = (name: string) => screen.getByRole("button", { name });
+const click = async (name: string) =>
+  act(async () => {
+    fireEvent.click(button(name));
+  });
+function mock() {
+  const send = vi.spyOn(api, "send");
+  const navigate = vi.spyOn(api, "navigate").mockImplementation(() => {});
+  const next = (decision: Decision) => send.mockResolvedValueOnce(decision);
+  return { send, navigate, next };
+}
+async function submit() {
+  await act(async () => {
+    fireEvent.submit(document.querySelector("form")!);
+  });
+}
+it("CT-002-001/002/006 empty form, password toggle, help, errors, retry and theme", async () => {
+  const { next } = mock();
+  render(
+    <>
+      <Page />
+      <Theme />
+    </>,
+  );
+  const password = screen.getByLabelText("Senha") as HTMLInputElement;
+  expect(password.value).toBe("");
+  await click("Mostrar senha");
+  expect(password.type).toBe("text");
+  await click("Esqueci minha senha");
+  await click("Voltar à entrada");
+  await click("Claro");
+  expect(document.documentElement.dataset.theme).toBe("light");
+  next({ step: "denied" });
+  await submit();
+  expect(screen.getByRole("alert").textContent).toContain("Confira");
+  next({ step: "unavailable" });
+  await submit();
+  expect(screen.getByRole("alert").textContent).toContain("temporariamente");
+});
+it("CT-002-019 prevents duplicate submission and covers first enrollment", async () => {
+  const { send, next, navigate } = mock();
+  render(<Login />);
+  let resolve!: (decision: Decision) => void;
+  send.mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  await submit();
+  await submit();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(button("Aguarde…").hasAttribute("disabled")).toBe(true);
+  await act(async () =>
+    resolve({ step: "enroll", qr: "data:image/svg+xml;base64,AAAA" }),
+  );
+  expect(screen.getByAltText(/QR Code/)).toBeTruthy();
+  next({ step: "denied" });
+  await submit();
+  expect(screen.getByRole("alert").textContent).toContain("expirado");
+  next({
+    step: "codes",
+    codes: Array.from({ length: 10 }, (_, i) => String(i)),
+  });
+  await submit();
+  expect(screen.getAllByRole("listitem")).toHaveLength(10);
+  await submit();
+  expect(navigate).toHaveBeenCalledWith("/painel");
+});
+it("CT-002-019/022 recovery, assisted rejection and cancel", async () => {
+  const { next } = mock();
+  render(<Login />);
+  next({ step: "totp" });
+  await submit();
+  await click("Perdi o autenticador");
+  next({ step: "waiting", ticket: "sample" });
+  await click("Não tenho códigos de recuperação");
+  next({ step: "denied" });
+  await submit();
+  expect(screen.getByRole("alert").textContent).toContain("Identidade");
+  next({ step: "signedOut" });
+  await click("Cancelar");
+  next({
+    step: "choose",
+    options: [{ label: "Tablet", choice: "first", start: 1 }],
+  });
+  await submit();
+  fireEvent.click(screen.getByRole("radio"));
+  next({ step: "panel" });
+  await submit();
+});
+it("CT-002-021 blocks the interface at the deadline without activity", async () => {
+  vi.useFakeTimers();
+  const { navigate } = mock();
+  render(<Panel session={{ step: "panel", remaining: 1000 }} />);
+  await act(async () => vi.advanceTimersByTime(999));
+  expect(navigate).not.toHaveBeenCalled();
+  await act(async () => vi.advanceTimersByTime(1));
+  expect(navigate).toHaveBeenCalledWith("/?status=expired");
+  expect(screen.queryByRole("heading")).toBeNull();
+});
+it("CT-002-004/019 operator decision, passive check and logout", async () => {
+  const { send, next, navigate } = mock();
+  render(<Panel session={{ step: "panel", remaining: 50000, assist: true }} />);
+  next({ step: "panel", remaining: 40000 });
+  await act(async () => {
+    fireEvent(document, new Event("visibilitychange"));
+  });
+  expect(send).toHaveBeenCalledWith({ action: "check" });
+  fireEvent.change(screen.getByLabelText("E-mail da conta"), {
+    target: { value: "admin@example.invalid" },
+  });
+  fireEvent.change(screen.getByLabelText("Referência"), {
+    target: { value: "a".repeat(24) },
+  });
+  next({ step: "done" });
+  await click("Confirmei a identidade");
+  expect(screen.getByRole("status").textContent).toContain("registrada");
+  next({ step: "signedOut" });
+  await click("Sair deste dispositivo");
+  expect(navigate).toHaveBeenCalledWith("/");
+});

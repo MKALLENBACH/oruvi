@@ -57,7 +57,10 @@ test("CT-001-007 triggers on draft updates and independent pushes", () => {
     "pnpm test:config",
     "pnpm test:supabase",
     "pnpm test:ci",
+    "pnpm test:admin",
     "pnpm test:supabase:rebuild",
+    "pnpm build:admin",
+    "pnpm test:admin:integration",
   ]);
 });
 
