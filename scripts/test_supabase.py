@@ -177,6 +177,10 @@ def rebuild(*, diverge=False):
             require(left[0] == [("fixture", "id", "uuid", "NO", None),
                                 ("fixture", "value", "text", "NO", None)],
                     "Unexpected reference columns")
+            if diverge:
+                probe = ("fixture", "probe", "integer", "YES", None)
+                require(right[0] == [*left[0], probe] and right[1:] == left[1:],
+                        "Expected only the probe column to differ")
             if left[0] != right[0]:
                 raise SchemaMismatch("Column mismatch")
             require(left == right, "Schema or fixture mismatch")

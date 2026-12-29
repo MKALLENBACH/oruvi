@@ -1,5 +1,6 @@
 """Negative checks in the installed, disposable workspace from test_workspace."""
 import json
+from pathlib import Path
 
 
 def verify_fixtures(root, run):
@@ -27,6 +28,19 @@ def verify_fixtures(root, run):
             raise RuntimeError(f"{script} rewrote its input")
         style.unlink()
         print(f"CT-001-023 OK, {script} rejected unchanged fixture")
+
+    for suite in ("supabase", "ci"):
+        unused = root / "scripts" / f"{suite}-unused.mjs"
+        unused.write_text("".join(f"export const n{i} = {i};\n" for i in range(200)),
+                          encoding="utf8")
+        run(root, "pnpm", f"test:{suite}", failure=("Coverage for lines", "global threshold"))
+        summary = root / "coverage" / suite / "coverage-summary.json"
+        files = json.loads(summary.read_text(encoding="utf8"))
+        lines = next(entry["lines"] for name, entry in files.items() if Path(name) == unused)
+        if lines["covered"] or lines["total"] < 200:
+            raise RuntimeError(f"Unimported module missing from {suite} coverage")
+        unused.unlink()
+        print(f"CT-001-021 OK, {suite} counted unimported module")
 
     # Keep the package's real Vitest settings and replace only disposable inputs.
     for folder in ("src", "test"):
