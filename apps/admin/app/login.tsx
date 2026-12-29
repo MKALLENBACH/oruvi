@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { Decision, Input } from "../src/auth";
 import { navigate, offline, send } from "./request";
+import { useSession } from "./use-session";
 
 const titles = {
   login: ["Acesse sua conta", "Entre com seu e-mail e senha para continuar."],
@@ -52,6 +53,9 @@ export function Login() {
     [error, warn] = useState("");
   const locked = useRef(false),
     heading = useRef<HTMLHeadingElement>(null);
+  const { locked: expired } = useSession(
+    screen === "codes" ? (data?.remaining ?? 0) : undefined,
+  );
   useEffect(() => {
     const status = new URLSearchParams(location.search).get("status");
     if (status)
@@ -60,13 +64,6 @@ export function Login() {
           ? offline
           : "Sessão encerrada. Entre novamente.",
       );
-    const clear = () => {
-      setData(undefined);
-      go("login");
-      toggle(false);
-    };
-    window.addEventListener("pagehide", clear);
-    return () => window.removeEventListener("pagehide", clear);
   }, []);
   useEffect(() => {
     if (screen !== "login") heading.current?.focus();
@@ -139,6 +136,7 @@ export function Login() {
   const login = screen === "login",
     verify = screen === "totp" || screen === "enroll",
     recovering = screen === "recover";
+  if (expired) return null;
   return (
     <section className="content">
       <h1 ref={heading} tabIndex={-1}>

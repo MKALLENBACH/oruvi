@@ -1,71 +1,14 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { LogOut } from "lucide-react";
 import type { Decision, Input } from "../src/auth";
 import { navigate, offline, send } from "./request";
+import { useSession } from "./use-session";
 
 export function Panel({ session }: { session: Decision }) {
-  const [locked, lock] = useState(false),
-    [busy, pending] = useState(false),
+  const { locked, lock, exiting } = useSession(session.remaining ?? 0);
+  const [busy, pending] = useState(false),
     [message, notify] = useState("");
-  const deadline = useRef(Date.now() + (session.remaining ?? 0));
-  const exiting = useRef(false);
-  useEffect(() => {
-    let alive = true,
-      last = 0,
-      inFlight = false;
-    const end = (reason: string) => {
-      alive = false;
-      lock(true);
-      navigate("/?status=" + reason);
-    };
-    const tick = async (e?: Event) => {
-      if (!alive || exiting.current) return;
-      if (Date.now() >= deadline.current) {
-        end("expired");
-        return;
-      }
-      const active = e?.isTrusted && e.type !== "visibilitychange";
-      if (inFlight || (active && Date.now() - last < 15000)) return;
-      if (active) last = Date.now();
-      inFlight = true;
-      const before = Date.now();
-      const reply = await send({ action: active ? "touch" : "check" });
-      inFlight = false;
-      // An activity request queued by the click may finish after logout.
-      if (!alive || exiting.current) return;
-      if (reply.step !== "panel") {
-        end(reply.step);
-        return;
-      }
-      deadline.current = before + (reply.remaining ?? 0);
-    };
-    const hide = () => {
-      document.body.style.visibility = "hidden";
-    };
-    const back = (e: PageTransitionEvent) => {
-      if (e.persisted) location.reload();
-    };
-    const events = ["pointerdown", "keydown", "wheel", "touchstart"];
-    events.forEach((ev) => window.addEventListener(ev, tick));
-    document.addEventListener("visibilitychange", tick);
-    window.addEventListener("pagehide", hide);
-    window.addEventListener("pageshow", back);
-    const timer = setInterval(tick, 30000);
-    const timeout = setInterval(() => {
-      if (alive && !exiting.current && Date.now() >= deadline.current)
-        end("expired");
-    }, 500);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-      clearInterval(timeout);
-      events.forEach((ev) => window.removeEventListener(ev, tick));
-      document.removeEventListener("visibilitychange", tick);
-      window.removeEventListener("pagehide", hide);
-      window.removeEventListener("pageshow", back);
-    };
-  }, []);
   async function act(input: Input) {
     if (exiting.current) return;
     exiting.current = input.action === "logout" || input.action === "logoutAll";

@@ -81,6 +81,7 @@ it("CT-002-019 prevents duplicate submission and covers first enrollment", async
   expect(screen.getByRole("alert").textContent).toContain("expirado");
   next({
     step: "codes",
+    remaining: 1800000,
     codes: Array.from({ length: 10 }, (_, i) => String(i)),
   });
   await submit();
@@ -88,6 +89,27 @@ it("CT-002-019 prevents duplicate submission and covers first enrollment", async
   await submit();
   expect(navigate).toHaveBeenCalledWith("/painel");
 });
+it.each(["expired", "revoked"])(
+  "CT-002-019/021 hides one-time codes when the session is %s",
+  async (reason) => {
+    const { next, navigate } = mock();
+    render(<Login />);
+    next({ step: "codes", codes: ["synthetic"], remaining: 1000 });
+    vi.useFakeTimers();
+    await submit();
+    expect(screen.queryByText("synthetic")).toBeTruthy();
+    if (reason === "expired") {
+      await act(async () => vi.advanceTimersByTime(1000));
+    } else {
+      next({ step: "expired" });
+      await act(async () => {
+        fireEvent(document, new Event("visibilitychange"));
+      });
+    }
+    expect(screen.queryByText("synthetic")).toBeNull();
+    expect(navigate).toHaveBeenCalledWith("/?status=expired");
+  },
+);
 it("CT-002-019/022 recovery, assisted rejection and cancel", async () => {
   const { next } = mock();
   render(<Login />);

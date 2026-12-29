@@ -121,6 +121,17 @@ it("CT-002-002/005/006 never trusts user metadata, a revoked bearer or AAL1", as
     supabase("https://example.invalid", "test", undefined).remove(id, factor),
   ).rejects.toThrow("unavailable");
 });
+it("CT-002-005/019 rejects expired challenges and failed token renewal", async () => {
+  const { auth, send, reply } = fixture();
+  reply(payload);
+  const { token } = await auth.login(email, "x");
+  reply({ id: randomUUID() });
+  reply({ code: "mfa_challenge_expired" }, 422);
+  await expect(auth.verify(token, factor, "123456")).rejects.toThrow(Invalid);
+  reply({}, 400);
+  await expect(auth.current({ ...token, expires: 1 })).rejects.toThrow(Invalid);
+  expect(send.mock.calls.at(-1)?.[0]).toContain("grant_type=refresh_token");
+});
 it("CT-002-024 strips untrusted IP, limits agent and uses secure host cookies", async () => {
   vi.stubEnv("ADMIN_TRUST_PROXY", "0");
   vi.stubEnv("ADMIN_ORIGIN", "https://example.invalid");

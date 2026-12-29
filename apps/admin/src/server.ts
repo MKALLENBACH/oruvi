@@ -81,9 +81,12 @@ function build() {
     onnotice: () => {},
   });
   const purge = () =>
-    sql`select admin_auth.purge_expired()`.catch(() =>
-      console.error("Admin audit retention unavailable"),
-    );
+    sql
+      .begin(async (tx) => {
+        await tx`set local role oruvi_admin_auth`;
+        await tx`select admin_auth.purge_expired()`;
+      })
+      .catch(() => console.error("Admin audit retention unavailable"));
   void purge();
   setInterval(purge, 60000).unref();
   return makeAuth(

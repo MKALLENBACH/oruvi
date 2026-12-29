@@ -97,7 +97,7 @@ test("CT-002-002/003/006 · equivalent failures, direct route and retry", async 
   );
   await expect(page.getByRole("button", { name: "Entrar" })).toBeEnabled();
 });
-test("CT-002-001/004/019 · enrollment, protected HTML, recovery codes once, back, global exit", async ({
+test("CT-002-001/004/019/022 · enrollment, codes once, device selection, back and global exit", async ({
   page,
   browser,
 }) => {
@@ -138,9 +138,34 @@ test("CT-002-001/004/019 · enrollment, protected HTML, recovery codes once, bac
   await login(page);
   await confirm(page);
   await expect(page).toHaveURL(/painel$/);
-  await other.getByText("Sair de todos os dispositivos").click();
-  await expect(other).toHaveURL(/\/$/);
+  const third = await browser.newPage();
+  await third.goto("http://127.0.0.1:3427/");
+  await login(third);
+  await expect(third.locator("#code")).toBeVisible();
+  await expect(third.getByRole("radio")).toHaveCount(0);
+  await confirm(third);
+  await expect(third.getByRole("radio")).toHaveCount(2);
+  const protectedPage = await third.request.get(
+    "http://127.0.0.1:3427/painel",
+    { maxRedirects: 0 },
+  );
+  expect(protectedPage.status()).toBe(307);
+  await third.getByText("Cancelar").click();
+  for (const active of [page, other]) {
+    await active.reload();
+    await expect(active.getByText("Painel administrativo")).toBeVisible();
+  }
+  await login(third);
+  await confirm(third);
+  await third.getByRole("radio").last().check();
+  await third.getByText("Desconectar e entrar").click();
+  await expect(third).toHaveURL(/painel$/);
   await page.reload();
   await expect(page).toHaveURL(/status=expired/);
+  await other.getByText("Sair de todos os dispositivos").click();
+  await expect(other).toHaveURL(/\/$/);
+  await third.reload();
+  await expect(third).toHaveURL(/status=expired/);
+  await third.close();
   await other.close();
 });

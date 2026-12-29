@@ -356,7 +356,7 @@ export function makeAuth(
               state.codes = codes.map((c) => hash("recovery", c));
             }
             const result = admit(attempt);
-            if (codes) result.body = { step: "codes", codes };
+            if (codes) result.body = { step: "codes", codes, remaining: idle };
             return result;
           }
           if (!state.factor || !state.id || attempt.phase === "enroll")
