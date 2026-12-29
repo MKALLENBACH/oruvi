@@ -20,6 +20,15 @@ Validar a chave primária de id e a unicidade de value contra o contrato esperad
 - Instalação congelada, regressões do workspace, provas negativas de CI, documentação, lint, formatação, tipagem e reconstrução originais passaram localmente. Configuração 25/25 (100%), Supabase 10/10 (93,79%) e CI 6/6 (92,37%).
 - Reabertura e concorrência entre PRs permanecem sem evidência de eventos reais nesta revisão. Conferir push na main após integração autorizada.
 
+## Revalidação independente · 5bf5393
+
+**Ressalva do CT-001-026 resolvida. Liberado para QA independente.**
+
+- O diff desde 6828ac1 altera apenas scripts/test_supabase.py e o relatório. A migração e o seed foram preservados. Cada base válida passa pela verificação da chave primária e da unicidade antes da comparação final.
+- Repeti a prova em PostgreSQL 17.12 descartável. Sem UNIQUE(value) nas duas bases, a versão anterior retornou 0 e a corrigida retornou 1 com Missing UNIQUE(value).
+- Na versão corrigida, substituir a chave primária por unicidade simples retornou 1 com Missing PRIMARY KEY(id). Usar apenas UNIQUE(value,id) retornou 1 com Missing UNIQUE(value). A referência original e a restrição renomeada retornaram 0. Nenhum diretório de cluster restou nos seis cenários.
+- Confirmei os cinco jobs aprovados na [execução de 5bf5393](https://github.com/MKALLENBACH/oruvi/actions/runs/52546734596). A reprodução local desta etapa concentrou-se na reconstrução. Reabertura e concorrência entre PRs seguem sem prova de eventos reais. Conferir o push na main após o merge autorizado.
+
 QA pendente. Registrar por CT o resultado observado, evidência, ambiente e defeitos.
 
 Homologação humana pendente. Registrar decisão e data.
