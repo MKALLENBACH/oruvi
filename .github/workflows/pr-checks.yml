@@ -54,7 +54,14 @@ jobs:
           python3 -m pip install 'psycopg[binary]==3.2.13'
       - name: Run checks and record results
         if: ${{ !cancelled() }}
-        run: node scripts/ci.mjs "$SUITE" "${{ job.status == 'success' && 'ready' || 'setup-failed' }}"
+        run: |
+          if [ "$SUITE" = install ]; then
+            probe=$(mktemp -d)
+            git archive HEAD | tar -x -C "$probe"
+            cd "$probe"
+            npm pkg set devDependencies.workspace-test-missing=1.0.0
+          fi
+          node scripts/ci.mjs "$SUITE" "${{ job.status == 'success' && 'ready' || 'setup-failed' }}"
       - name: Save sanitized metrics
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
