@@ -15,12 +15,18 @@ Como administrador da ORUVI, quero entrar e sair do painel para operar com uma s
 
 ## Decisões aprovadas de autenticação
 
-- Endereço definitivo previsto em `admin.oruvi.com.br`, ainda sem domínio. GitHub Pages foi escolhido como opção temporária.
+- Endereço definitivo previsto em `admin.oruvi.com.br`, ainda sem domínio. Usar GitHub Pages para a prévia estática. Avaliar hospedagem gratuita com servidor e subdomínio do provedor para o piloto autenticado.
 - Acesso por e-mail e senha com segundo fator obrigatório por aplicativo autenticador (TOTP). Criar os administradores manualmente no Supabase. Convites pelo painel ficam para evolução futura. Nenhum cadastro público.
 - Sessão de até 12 horas, com bloqueio após 30 minutos de inatividade e nova autenticação. Permitir até dois dispositivos simultâneos.
 - Após cinco tentativas incorretas, aplicar bloqueios progressivos de 1, 5, 15 e 60 minutos, com limitação adicional de requisições.
-- Auditar sucessos, falhas, saídas e bloqueios com IP, dispositivo e navegador. Minimizar os dados, restringir a consulta e definir retenção antes de coletar dados reais.
+- Auditar sucessos, falhas, saídas e bloqueios com IP, dispositivo e navegador. Minimizar os dados, restringir a consulta e reter os eventos por 180 dias, com validação de privacidade antes da coleta real.
 - Recuperação por link de e-mail com MFA em história separada. Não dispensar o segundo fator na recuperação.
+
+## Experiência e segurança aprovadas
+
+- Identificar o painel como ORUVI Admin. Usar a identidade ORUVI com Linear e Vercel como referências de usabilidade. Em telas amplas, exibir foto realista do tablet no carro à esquerda e formulário à direita. Priorizar o formulário no celular. Validar desktop, tablet e celular nos temas claro, escuro e automático pelo sistema.
+- Após autenticação completa no terceiro dispositivo, permitir escolher qual sessão encerrar. Até a escolha, negar acesso ao painel. Cancelar preserva as sessões anteriores. Na saída, oferecer encerrar a sessão atual ou todas.
+- Para perda do autenticador, prever códigos de recuperação de uso único e alternativa administrativa com verificação de identidade. Distinguir esse processo da recuperação de senha por e-mail.
 
 ## Proposta técnica para validação
 
@@ -30,7 +36,7 @@ Os [controles nativos de sessão](https://supabase.com/docs/guides/auth/sessions
 
 ## Decisões pendentes
 
-Confirmar hospedagem provisória do login real, primeira inscrição e perda do autenticador, escopo da saída e comportamento no terceiro dispositivo. Definir progressão e reinício dos bloqueios, retenção dos eventos, fluxo visual e estimativa revista.
+Escolher o provedor, detalhar a primeira inscrição TOTP e a recuperação assistida, definir progressão e reinício dos bloqueios e revisar a estimativa. Validar o protótipo e a política de privacidade.
 
 ## Critérios propostos
 
@@ -85,7 +91,7 @@ Funcionalidade: Autenticar administrador
   Cenário: CT-002-022 · Dispositivos
     Dado dois dispositivos com acesso ativo
     Quando concluir a tentativa de acesso em um terceiro
-    Então manter no máximo dois dispositivos autorizados conforme a regra a aprovar
+    Então após autenticação completa, exigir a escolha da sessão a encerrar antes de liberar o novo dispositivo, mantendo no máximo dois ativos
 
   Cenário: CT-002-023 · Bloqueio progressivo
     Dado uma conta sintética sem falhas anteriores

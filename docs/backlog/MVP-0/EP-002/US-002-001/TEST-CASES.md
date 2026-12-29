@@ -13,9 +13,17 @@ Usar contas sintéticas e simulação de falha do serviço. Conferir navegação
 | CT-002-019 | uma senha válida | omitir o TOTP ou apresentar código incorreto ou expirado | negar acesso ao painel e às operações protegidas |
 | CT-002-020 | uma sessão continuamente ativa | atingir 12 horas desde a autenticação | exigir nova autenticação mesmo com token renovado |
 | CT-002-021 | uma sessão com renovação automática sem interação | atingir 30 minutos sem atividade humana | bloquear a interface e negar novos acessos protegidos até nova autenticação |
-| CT-002-022 | dois dispositivos com acesso ativo | concluir a tentativa de acesso em um terceiro | manter no máximo dois dispositivos autorizados conforme a regra a aprovar |
+| CT-002-022 | dois dispositivos com acesso ativo | concluir a tentativa de acesso em um terceiro | após autenticação completa, exigir a escolha da sessão a encerrar antes de liberar o novo dispositivo, mantendo no máximo dois ativos |
 | CT-002-023 | uma conta sintética sem falhas anteriores | atingir cinco falhas e repetir os ciclos definidos | aplicar a progressão de 1, 5, 15 e 60 minutos sem expor se a conta existe |
 | CT-002-024 | um conjunto de eventos de teste | simular sucesso, falha, saída e bloqueio | registrar eventos com IP, dispositivo e navegador sintéticos sem expor segredos e restringir a consulta |
+
+Variações obrigatórias
+
+- CT-002-001 · Conferir foco, rótulos, contraste e ausência de cortes nos três formatos de tela e modos de tema.
+- CT-002-004 · Verificar a saída local com a outra sessão preservada e a saída global com ambas revogadas.
+- CT-002-019 · Simular perda do autenticador, recusar reutilização do código e impedir recuperação administrativa sem validação de identidade.
+- CT-002-022 · Ocultar sessões antes do segundo fator. Cancelar sem revogar sessões. Confirmar a substituição e testar concorrência sem ultrapassar duas sessões.
+- CT-002-024 · Simular o limite de 180 dias e conferir a remoção de eventos vencidos.
 
 Usar relógio controlado e testar imediatamente antes, no limite e após os prazos. Um protótipo visual não valida autenticação.
 
