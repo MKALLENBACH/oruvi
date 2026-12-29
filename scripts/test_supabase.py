@@ -1,0 +1,170 @@
+"""PostgreSQL 17 integration tests. The only target is a new cluster owned by this run."""
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+
+import psycopg
+
+SUPABASE = Path(__file__).resolve().parents[1] / "supabase"
+EXPECTED = [
+    ("00000000-0000-4000-8000-000000000001", "alpha"),
+    ("00000000-0000-4000-8000-000000000002", "beta"),
+]
+
+
+def require(condition, reason):
+    if not condition:
+        raise RuntimeError(reason)
+
+
+@contextmanager
+def cluster():
+    # Prevent libpq from inheriting alternate addresses, service files or options.
+    require(not any(key.upper().startswith("PG") for key in os.environ),
+            "Run with a clean environment (remove PG* overrides)")
+    base = Path(tempfile.gettempdir()) / ("oruvi-" + secrets.token_hex(16))
+    if os.name == "nt":
+        # Inherit the per-user temp ACL for the restricted Windows postgres process.
+        base.mkdir()
+    else:
+        base.mkdir(mode=0o700)
+    data = base / "data"
+
+    def run(*args):
+        subprocess.run(args, cwd=base, check=True, stdout=subprocess.DEVNULL,
+                       timeout=180, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+    try:
+        password = secrets.token_hex(32)
+        secret = base / "pw"
+        secret.write_text(password, encoding="ascii")
+        run("initdb", "-D", data, "-U", "postgres", "--pwfile=" + str(secret),
+            "--auth=scram-sha-256", "--locale=C", "-E", "UTF8", "--no-sync")
+        secret.unlink()
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        with (data / "postgresql.conf").open("a", encoding="ascii") as config:
+            config.write("\nunix_socket_directories = ''\n")
+        run("pg_ctl", "-D", data, "-o", f"-h 127.0.0.1 -p {port}",
+            "-l", base / "server.log", "-w", "start")
+
+        def connect(name):
+            return psycopg.connect(host="127.0.0.1", port=port, user="postgres",
+                                   password=password, dbname=name, autocommit=True,
+                                   connect_timeout=10, sslmode="disable")
+
+        with connect("postgres") as admin:
+            path = admin.execute("show data_directory").fetchone()[0]
+            require(data.samefile(path), "Unexpected PostgreSQL instance")
+            require(admin.info.server_version // 10000 == 17, "PostgreSQL 17 required")
+            admin.execute("create role anon")
+            admin.execute("create role authenticated")
+            for name in ("first_db", "second_db", "negative_db"):
+                admin.execute(psycopg.sql.SQL("create database {} template template0")
+                              .format(psycopg.sql.Identifier(name)))
+        yield connect
+    finally:
+        if (data / "postmaster.pid").exists():
+            run("pg_ctl", "-D", data, "-m", "fast", "-w", "stop")
+        shutil.rmtree(base)
+
+
+class MigrationError(RuntimeError):
+    pass
+
+
+def migrate_and_seed(db, directory):
+    for path in sorted(directory.glob("*.sql")):
+        try:
+            db.execute(path.read_text(encoding="utf8"))
+        except psycopg.Error as error:
+            raise MigrationError(path.name, error.sqlstate) from None
+    db.execute((SUPABASE / "seed.sql").read_text(encoding="utf8"))
+
+
+def rows(db):
+    result = db.execute("select id::text, value from oruvi_test.fixture order by id").fetchall()
+    require(result == EXPECTED, "Unexpected fixture, order or count")
+    return result
+
+
+def isolation(db):
+    for role in ("anon", "authenticated"):
+        with db.transaction(force_rollback=True):
+            db.execute(psycopg.sql.SQL("set local role {}").format(psycopg.sql.Identifier(role)))
+            try:
+                db.execute("select * from oruvi_test.fixture")
+            except psycopg.errors.InsufficientPrivilege:
+                continue
+            raise RuntimeError("Unexpected client access")
+    # Exercise RLS independently of schema and table grants. Roll back all grants.
+    with db.transaction(force_rollback=True):
+        db.execute("grant usage on schema oruvi_test to anon")
+        db.execute("grant select on oruvi_test.fixture to anon")
+        db.execute("set local role anon")
+        require(not db.execute("select * from oruvi_test.fixture").fetchall(), "RLS leaked rows")
+
+
+def snapshot(db):
+    migrate_and_seed(db, SUPABASE / "migrations")
+    first = rows(db)
+    db.execute((SUPABASE / "seed.sql").read_text(encoding="utf8"))
+    require(rows(db) == first, "Seed changed on second run")
+    isolation(db)
+    columns = db.execute("""
+        select table_name, column_name, data_type, is_nullable, column_default
+        from information_schema.columns where table_schema = 'oruvi_test'
+        order by table_name, ordinal_position
+    """).fetchall()
+    constraints = db.execute("""
+        select conname, pg_get_constraintdef(oid) from pg_constraint
+        where connamespace = 'oruvi_test'::regnamespace order by conname
+    """).fetchall()
+    tables = db.execute("""
+        select relname, relkind, relrowsecurity, relforcerowsecurity, relacl::text
+        from pg_class where relnamespace = 'oruvi_test'::regnamespace order by relname
+    """).fetchall()
+    policies = db.execute("""
+        select tablename, policyname, roles, cmd, qual, with_check
+        from pg_policies where schemaname = 'oruvi_test' order by tablename, policyname
+    """).fetchall()
+    require(not policies, "Unexpected access policy")
+    require(db.execute("select relrowsecurity from pg_class where oid = "
+                       "'oruvi_test.fixture'::regclass").fetchone() == (True,), "RLS disabled")
+    return columns, constraints, tables, policies, first
+
+
+def invalid_migration(db):
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = shutil.copytree(SUPABASE / "migrations", Path(tmp) / "migrations")
+        invalid = directory / "99999999999999_invalid.sql"
+        invalid.write_text("select from ;", encoding="ascii")
+        try:
+            migrate_and_seed(db, directory)
+        except MigrationError as error:
+            require(error.args == (invalid.name, "42601"), "Wrong migration or SQL error")
+            require(db.execute("select count(*) from oruvi_test.fixture").fetchone() == (0,),
+                    "Seed executed after migration failure")
+            print("CT-001-017 OK", invalid.name, "42601, 0 rows")
+        else:
+            raise RuntimeError("Invalid migration accepted")
+
+
+if __name__ == "__main__":
+    require(len(sys.argv) == 1, "This test does not accept a target or arguments")
+    with cluster() as connect:
+        with connect("negative_db") as db:
+            invalid_migration(db)
+        with connect("first_db") as db:
+            left = snapshot(db)
+        with connect("second_db") as db:
+            right = snapshot(db)
+        require(left == right, "Schema or fixture mismatch")
+    print("CT-001-018 OK, two independent databases, RLS and client isolation OK")

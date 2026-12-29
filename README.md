@@ -3,7 +3,7 @@ ORUVI — Digital Advertising & Mobility Platform
 
 A ORUVI exibe campanhas em tablets voltados aos passageiros. O MVP 0 verifica a reprodução, a presença no banco traseiro e a conciliação de inserções mesmo quando a conexão cai.
 
-**Estado atual** · Planejamento e documentação. Ainda não há aplicação executável, infraestrutura provisionada ou testes de produto concluídos.
+**Estado atual** · Fundação do workspace e configuração do Supabase Cloud DEV conforme a [ADR-001](docs/architecture/ADR-001.md).
 
 ## Comece aqui
 
@@ -50,19 +50,18 @@ NODE22_BIN="$(nvm which 22)" pnpm test:workspace
 
 O teste copia os caminhos registrados no Git para um diretório temporário. Inclua novos arquivos no índice antes de testar. A instalação congelada, as falhas induzidas e o pacote sintético são exercitados nessa cópia. Nenhum pacote de exemplo é publicado ou mantido no projeto.
 
-## Configuração de ambiente · TS-001-002
-
-**Transição para o Supabase Cloud** — A [ADR-001](docs/architecture/ADR-001.md) define oruvi-dev como destino de desenvolvimento. O contrato abaixo descreve o PR #8. A história #5 adicionará o seletor development e atualizará os exemplos. Até lá, mantenha local restrito ao loopback.
+## Configuração de ambiente · TS-001-002 e TS-001-003
 
 O pacote privado `@oruvi/config` expõe TypeScript para consumidores do workspace. Passe a `loadPublicConfig` um único objeto de configuração por execução. Não mescle arquivos nem derive a política de autorização da URL recebida. O pacote não lê arquivos ou variáveis globais, não cria clientes e não abre conexões.
 
 | APP_ENV | SUPABASE_URL | Política |
 |---|---|---|
 | local | http://127.0.0.1:54321 | HTTP ou HTTPS em localhost, 127.0.0.1 ou [::1], com porta opcional |
+| development | https://abcdefghijklmnopqrst.supabase.co | HTTPS no host DEV e SUPABASE_PROJECT_REF igual à referência autorizada |
 | staging | https://stage.example.invalid | HTTPS no host autorizado de homologação, porta padrão |
 | production | https://prod.example.invalid | HTTPS no host autorizado de produção, porta padrão |
 
-Os endereços remotos são fictícios. A implantação deve fornecer os nomes de hosts confiáveis separadamente, sem protocolo ou caminho. A ausência de autorização bloqueia o ambiente remoto. Não compartilhe o mesmo host entre homologação e produção. Não são aceitos credenciais embutidas, parâmetros, fragmentos ou caminhos além da raiz.
+Os endereços remotos são fictícios. Forneça os hosts confiáveis separadamente, sem protocolo ou caminho. O contrato exige APP_ENV e SUPABASE_URL explícitos e rejeita credenciais embutidas, parâmetros, fragmentos e caminhos além da raiz. Os hosts remotos autorizados devem ser distintos, inclusive quando varia apenas a caixa. Para DEV, confira também a referência independente no painel. Ela deve ter 20 letras minúsculas ou dígitos e coincidir com o subdomínio do host Supabase.
 
 Para testar o exemplo local após a instalação, use Node 24 na raiz.
 
@@ -80,9 +79,20 @@ O Node dá precedência às variáveis já exportadas. Execute o exemplo em um s
 ```ts
 import { loadPublicConfig } from "@oruvi/config";
 
-const policy = { staging: "stage.example.invalid", production: "prod.example.invalid" };
+const policy = {
+  development: "abcdefghijklmnopqrst.supabase.co",
+  developmentRef: "abcdefghijklmnopqrst",
+  staging: "stage.example.invalid",
+  production: "prod.example.invalid",
+};
 const source = { APP_ENV: "staging", SUPABASE_URL: "https://stage.example.invalid" };
 const config = loadPublicConfig(source, policy);
 ```
 
 O resultado imutável contém apenas APP_ENV e SUPABASE_URL normalizada. Mantenha credenciais privadas no servidor, fora do objeto público e do Git. Erros de validação informam o campo e a categoria `required`, `invalid` ou `unauthorized`. Evite registrar a entrada original. O teste mede as linhas de todos os fontes TypeScript em src, inclusive os não importados, exceto declarações de tipo. O limite mínimo é 80%.
+
+## Supabase Cloud DEV · TS-001-003
+
+O desenvolvimento diário usa Supabase Cloud DEV. Docker local é opcional. Com a instalação congelada, execute `pnpm test:config` e `pnpm test:supabase` para testar os contratos offline. A [operação de DEV](supabase/README.md) explica a política de destino, o MCP de leitura, a prévia, a autorização humana e a recuperação em caso de indisponibilidade.
+
+Com a política e o OAuth configurados, use `pnpm supabase:diagnose` e `pnpm supabase:preview`. Após a aplicação revisada da migração e da carga, use `pnpm test:supabase:dev`. Reserve `pnpm test:supabase:rebuild` para um executor com PostgreSQL 17 descartável. A integração no GitHub Actions pertence à #6.

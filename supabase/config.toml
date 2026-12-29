@@ -1,0 +1,14 @@
+project_id = "oruvi-disposable"
+
+[api]
+schemas = ["public", "graphql_public"]
+
+[db]
+major_version = 17
+
+[db.migrations]
+enabled = true
+
+# Loading the fixture always requires a separate decision.
+[db.seed]
+enabled = false
