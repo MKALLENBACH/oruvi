@@ -16,8 +16,21 @@ Como revisor, quero validações em cada pull request para detectar mudanças in
 - RNF-001-004 · Utilizar permissões mínimas de leitura e dados de teste, sem acesso a segredos de produção.
 - Criar workflow GitHub Actions para pull_request com contents read, sem segredos ou deploy. Usar Node e pnpm da raiz, instalação congelada e Python compatível com check_docs.py.
 - Executar verificação documental, ESLint, Prettier, typecheck e testes com cobertura mínima de 80% das linhas testáveis. Falha em qualquer comando torna o check vermelho. Não ocultar falhas nem alterar proteção da main.
-- Documentar reprodução local. Exercitar erros em cópias temporárias sem commitar defeitos. Distinguir simulação local de execução real no GitHub. Executar os testes de contrato sem segredos de nuvem. Em job isolado, aplicar as migrações e o seed da #5 em duas bases novas do próprio runner. Comparar esquema e carga ordenada com a fixture conhecida. Remover recursos mesmo em falha. Não acessar DEV, HML ou produção. Se os scripts ainda não existirem, declarar a integração pendente.
+- Documentar reprodução local. Exercitar erros em cópias temporárias sem commitar defeitos. Distinguir simulação local de execução real no GitHub. Executar os testes de contrato sem segredos de nuvem. Em job isolado, aplicar as migrações e o seed da #5 em duas bases novas do próprio runner. Comparar esquema e carga ordenada com a fixture conhecida. Remover recursos mesmo em falha. Não acessar DEV, HML ou produção.
 - Interface de usuário fora do escopo.
+
+## Decisões aprovadas para a CI
+
+1. Exigir cobertura de linhas de pelo menos 80% em cada suíte aplicável, incluindo código testável sem importações. Aceitar 80% exatos com testes verdes. Reservar a meta de 95% para futuras histórias de módulos críticos, como repasses e contabilização de inserções.
+2. Executar em abertura, reabertura e atualização de PR, inclusive Draft, e em push na main após integração. Identificar o evento e o commit em cada execução.
+3. Validar primeiro a instalação com pnpm install --frozen-lockfile. Só depois liberar em paralelo documentação, qualidade, testes e reconstrução isolada. Cada executor deve preparar suas próprias dependências de forma reproduzível.
+4. Uma falha deve reprovar a execução e preservar os resultados dos demais jobs independentes. Se a instalação falhar, os jobs dependentes devem ser ignorados. Não mascarar falhas com o resumo ou a limpeza.
+5. Publicar no resumo do GitHub Actions os comandos, resultados, duração e cobertura por suíte aplicável. Informar falhas e etapas ignoradas. Usar somente contents: read, sem comentários automáticos no PR, credenciais de nuvem ou deploy.
+6. Guardar evidências sanitizadas como artefatos por 30 dias, inclusive em falhas quando disponíveis. Limitar o conteúdo a dados de teste e métricas. Não enviar logs brutos, ambientes, credenciais ou cópias do banco.
+7. Cancelar execuções obsoletas apenas do mesmo PR. Separar por número de PR e preservar execuções de outros PRs e cada push na main.
+8. Após homologar a CI, tratar a exigência dos checks para merge em atividade separada. Esta história não altera a proteção da main.
+
+A TS-001-003 entregou a reconstrução isolada no PR #11. Reutilizar o script e verificar também uma divergência deliberada entre bases válidas em cópia descartável. A prova de SQL inválido isoladamente não cobre essa divergência.
 
 ## Critérios de aceite
 
