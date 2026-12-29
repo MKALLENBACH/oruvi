@@ -55,11 +55,11 @@ jobs:
       - name: Run checks and record results
         if: ${{ !cancelled() }}
         run: |
-          if [ "$SUITE" = install ]; then
+          if [ "$SUITE" = quality ]; then
             probe=$(mktemp -d)
             git archive HEAD | tar -x -C "$probe"
             cd "$probe"
-            npm pkg set devDependencies.workspace-test-missing=1.0.0
+            echo 'const unused = 1;' > style-probe.mjs
           fi
           node scripts/ci.mjs "$SUITE" "${{ job.status == 'success' && 'ready' || 'setup-failed' }}"
       - name: Save sanitized metrics
