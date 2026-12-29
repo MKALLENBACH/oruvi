@@ -24,6 +24,8 @@ Como administrador da ORUVI, quero entrar e sair do painel para operar com uma s
 
 ## Experiência e segurança aprovadas
 
+**Login aprovado em 29/12/2026** · Referências visuais `ORUVI-Admin.png` e `ORUVI-Admin-Celular.png`. No desktop, conservar a foto à esquerda com a frase “Mídia que acompanha a cidade em movimento.” e o formulário à direita. No celular, ocultar a foto e manter a marca, o seletor de tema e o formulário em uma coluna. Usar fundo grafite e botão “Entrar” em verde-lima `#BDFF25` no tema escuro. Dados de exemplo e controle de reinício são exclusivos da demonstração. A aprovação visual não substitui QA funcional.
+
 - Identificar o painel como ORUVI Admin. Usar a identidade ORUVI com Linear e Vercel como referências de usabilidade. Em telas amplas, exibir foto realista do tablet no carro à esquerda e formulário à direita. Priorizar o formulário no celular. Validar desktop, tablet e celular nos temas claro, escuro e automático pelo sistema.
 - Após autenticação completa no terceiro dispositivo, permitir escolher qual sessão encerrar. Até a escolha, negar acesso ao painel. Cancelar preserva as sessões anteriores. Na saída, oferecer encerrar a sessão atual ou todas.
 - Para perda do autenticador, prever códigos de recuperação de uso único e alternativa administrativa com verificação de identidade. Distinguir esse processo da recuperação de senha por e-mail.
@@ -36,7 +38,7 @@ Os [controles nativos de sessão](https://supabase.com/docs/guides/auth/sessions
 
 ## Decisões pendentes
 
-Escolher o provedor, detalhar a primeira inscrição TOTP e a recuperação assistida, definir progressão e reinício dos bloqueios e revisar a estimativa. Validar o protótipo e a política de privacidade.
+Escolher o provedor, detalhar a primeira inscrição TOTP e a recuperação assistida, definir progressão e reinício dos bloqueios e revisar a estimativa. Validar a política de privacidade.
 
 ## Critérios propostos
 
