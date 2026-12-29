@@ -1,4 +1,4 @@
-# Testes propostos · US-002-001
+# Testes de aceite · US-002-001
 
 Usar contas sintéticas e simulação de falha do serviço. Conferir navegação, resposta do servidor e ausência de dados privados no conteúdo inicial.
 
@@ -21,9 +21,10 @@ Variações obrigatórias
 
 - CT-002-001 · Conferir foco, rótulos, contraste e ausência de cortes nos três formatos de tela e modos de tema.
 - CT-002-004 · Verificar a saída local com a outra sessão preservada e a saída global com ambas revogadas.
-- CT-002-019 · Simular perda do autenticador, recusar reutilização do código e impedir recuperação administrativa sem validação de identidade.
+- CT-002-019 · Vincular por QR Code na primeira entrada. Interromper e tentar abrir rota privada. Confirmar TOTP e verificar 10 códigos distintos, exibidos uma vez, sem reapresentação ao recarregar. Simular dois consumos simultâneos do mesmo código e aceitar apenas um. Testar perda total com identidade validada e recusada. Exigir novo TOTP e invalidar os códigos antigos após troca.
 - CT-002-022 · Ocultar sessões antes do segundo fator. Cancelar sem revogar sessões. Confirmar a substituição e testar concorrência sem ultrapassar duas sessões.
-- CT-002-024 · Simular o limite de 180 dias e conferir a remoção de eventos vencidos.
+- CT-002-023 · Conferir falhas 4/5, 9/10, 14/15, 19/20 e 24/25, respeitando as esperas. Esperar bloqueios de 1, 5, 15, 60 e 60 minutos. Testar reinício após sucesso completo e após 24 horas sem falhas, em cenários separados. Senha correta sem MFA não reinicia o nível.
+- CT-002-024 · Simular o limite de 180 dias e conferir a remoção automática de eventos vencidos e a preservação dos mais recentes.
 
 Usar relógio controlado e testar imediatamente antes, no limite e após os prazos. Um protótipo visual não valida autenticação.
 

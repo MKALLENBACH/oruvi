@@ -2,23 +2,22 @@
 
 [EP-002](../EP-002.md) · MVP 0 · ORUVI Core · User Story · [#14](https://github.com/MKALLENBACH/oruvi/issues/14)
 
-Refinement · Proposta de prioridade alta e 5 SP · Dependência TS-001-003 (#5)
+Refinamento aprovado · 13 SP · Dependência TS-001-003 (#5)
 
 ## Objetivo
 
 Como administrador da ORUVI, quero entrar e sair do painel para operar com uma sessão individual.
 
-## Requisitos propostos
+## Requisitos
 
 - RN-002-001 · Usar Supabase Auth em apps/admin com conta de teste previamente provisionada. Proteger a página inicial no servidor e impedir que a navegação revele conteúdo privado antes da validação. A primeira entrega usa uma página mínima sem dados de negócio.
 - RNF-002-001 · Apresentar campos rotulados, foco visível, retorno de erro acessível e estado de envio sem submissão duplicada. Nunca registrar credenciais, cookies ou tokens.
 
 ## Decisões aprovadas de autenticação
 
-- Endereço definitivo previsto em `admin.oruvi.com.br`, ainda sem domínio. Usar GitHub Pages para a prévia estática. Avaliar hospedagem gratuita com servidor e subdomínio do provedor para o piloto autenticado.
+- Endereço definitivo previsto em `admin.oruvi.com.br`, ainda sem domínio. Usar GitHub Pages para a prévia estática. Usar Netlify Free com subdomínio do provedor para o piloto autenticado em entrega posterior.
 - Acesso por e-mail e senha com segundo fator obrigatório por aplicativo autenticador (TOTP). Criar os administradores manualmente no Supabase. Convites pelo painel ficam para evolução futura. Nenhum cadastro público.
 - Sessão de até 12 horas, com bloqueio após 30 minutos de inatividade e nova autenticação. Permitir até dois dispositivos simultâneos.
-- Após cinco tentativas incorretas, aplicar bloqueios progressivos de 1, 5, 15 e 60 minutos, com limitação adicional de requisições.
 - Auditar sucessos, falhas, saídas e bloqueios com IP, dispositivo e navegador. Minimizar os dados, restringir a consulta e reter os eventos por 180 dias, com validação de privacidade antes da coleta real.
 - Recuperação por link de e-mail com MFA em história separada. Não dispensar o segundo fator na recuperação.
 
@@ -30,17 +29,21 @@ Como administrador da ORUVI, quero entrar e sair do painel para operar com uma s
 - Após autenticação completa no terceiro dispositivo, permitir escolher qual sessão encerrar. Até a escolha, negar acesso ao painel. Cancelar preserva as sessões anteriores. Na saída, oferecer encerrar a sessão atual ou todas.
 - Para perda do autenticador, prever códigos de recuperação de uso único e alternativa administrativa com verificação de identidade. Distinguir esse processo da recuperação de senha por e-mail.
 
-## Proposta técnica para validação
+## Limites técnicos
 
 Usar [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) somente para uma prévia estática com dados fictícios, sem campos que recebam credenciais reais, coleta ou conexão com Supabase. Validar a autenticação em ambiente com servidor, inicialmente em localhost com o DEV autorizado. Não publicar o painel nesta história.
 
 Os [controles nativos de sessão](https://supabase.com/docs/guides/auth/sessions) não cobrem os limites acordados no plano Free. Validar os limites no servidor em cada operação protegida. Renovação automática de token não deve contar como atividade humana. Impedir acesso administrativo antes da verificação do segundo fator. Preservar as verificações de perfil e organização das histórias seguintes.
 
-## Decisões pendentes
+## Contratos de acesso
 
-Escolher o provedor, detalhar a primeira inscrição TOTP e a recuperação assistida, definir progressão e reinício dos bloqueios e revisar a estimativa. Validar a política de privacidade.
+- No primeiro acesso, após validar as credenciais da conta provisionada, apresentar QR Code para vincular o aplicativo autenticador. Exigir confirmação TOTP válida antes de liberar o painel. Uma inscrição interrompida não concede acesso.
+- Após a vinculação, gerar 10 códigos de recuperação descartáveis e exibi-los uma única vez. Conservar apenas verificadores não reversíveis e consumir cada código atomicamente. Sem autenticador e sem códigos, exigir validação de identidade por administrador autorizado. A recuperação permite revincular o fator e exige novo TOTP antes do painel. Revogar o conjunto anterior na troca.
+- Controlar por conta as falhas consecutivas, o nível, a última falha e o fim do bloqueio no servidor. Após cada grupo de cinco falhas aplicar 1, 5, 15 e depois 60 minutos, mantendo o teto nos ciclos seguintes. Zerar contagem e nível após autenticação completa ou 24 horas sem falhas. O acerto da senha isoladamente não zera a progressão.
+- Associar cada sessão ao usuário, dispositivo, instante da autenticação, última atividade humana e estado de revogação. Aplicar os limites no servidor, inclusive sob concorrência. Não devolver tokens na seleção de dispositivos.
+- Registrar horário, resultado, referência de conta quando conhecida e metadados mínimos de acesso. Excluir automaticamente eventos ao completarem 180 dias. Validar privacidade antes de coletar dados reais. Não guardar QR Code, segredo TOTP ou códigos de recuperação nos registros.
 
-## Critérios propostos
+## Critérios de aceite
 
 ```gherkin
 Funcionalidade: Autenticar administrador
@@ -99,16 +102,18 @@ Funcionalidade: Autenticar administrador
     Dado uma conta sintética sem falhas anteriores
     Quando atingir cinco falhas e repetir os ciclos definidos
     Então aplicar a progressão de 1, 5, 15 e 60 minutos sem expor se a conta existe
+    E reiniciar após autenticação completa ou 24 horas sem falhas
 
   Cenário: CT-002-024 · Auditoria
     Dado um conjunto de eventos de teste
     Quando simular sucesso, falha, saída e bloqueio
     Então registrar eventos com IP, dispositivo e navegador sintéticos sem expor segredos e restringir a consulta
+    E excluir automaticamente os eventos ao completarem 180 dias
 ```
 
 ## Tarefas
 
-- [ ] Aprovar as decisões, registrar os contratos e conferir a dependência.
+- [x] Decisões aprovadas, contratos registrados e dependência #5 concluída.
 - [ ] Implementar entrada, proteção da rota, estados de erro e saída no painel mínimo.
 - [ ] Automatizar os cenários e anexar evidências sanitizadas para revisão e QA.
 
