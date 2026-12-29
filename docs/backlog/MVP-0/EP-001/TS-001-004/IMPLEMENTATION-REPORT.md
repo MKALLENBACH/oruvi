@@ -2,7 +2,44 @@
 
 [Issue #6](https://github.com/MKALLENBACH/oruvi/issues/6) · branch `feat/ts-001-004-pr-checks` · base `edee42f` (PR #12). As dependências #3 e #4 estão concluídas. O PR #11 integrou a reconstrução da #5. O responsável atualizou o Projects e a #6 foi confirmada em In Progress.
 
-## Implementação
+## Correção de CT-001-026 após a revisão de `6828ac1`
+
+A [revisão independente](REVIEW.md) identificou que duas estruturas iguais podiam perder a mesma restrição. A comparação entre as bases ainda passava porque a referência fixa só verificava as colunas de uma delas.
+
+O [commit 6032d3a](https://github.com/MKALLENBACH/oruvi/commit/6032d3ab0add3b61623b0d4488d74fbea5298bcf) alterou somente `scripts/test_supabase.py`. Cada base deve ter as colunas esperadas, `PRIMARY KEY (id)` e `UNIQUE (value)`. A consulta combina `pg_constraint.contype` com a chave completa `conkey` e a coluna de `pg_attribute`. Os nomes das restrições e dos respectivos índices não entram na comparação. As bases continuam sendo comparadas entre si, inclusive quanto à carga ordenada, RLS e permissões.
+
+### Evidência antes e depois
+
+| Prova local no PostgreSQL 17.12 descartável | Antes | Depois |
+|---|---|---|
+| Reprodução da revisão com `python3 scripts/test_supabase.py` em diretório temporário, retirando apenas `unique` de `value` na cópia da migração | O script de `6828ac1` retornou 0 e o controle passou indevidamente. A asserção externa falhou. | O mesmo cenário retornou 1 com `SchemaMismatch: Missing UNIQUE(value)`. |
+| Novo teste `missing_unique_regression()` com remoção da restrição em ambas as bases após a carga | Antes de implementar a validação, a regressão saiu com código 1 e `Both databases without UNIQUE(value) were accepted`. | A regressão conferiu que as duas cópias eram iguais e aceitou apenas o erro `Missing UNIQUE(value)`. O teste passou após confirmar a remoção do cluster. |
+
+A reprodução foi executada sem mudar a migração e o seed versionados. A regressão permanente descobre o nome da restrição no catálogo de cada cópia para removê-la. Um erro de SQL, falha de limpeza ou divergência por outro motivo reprova o teste. Para repetir a regressão isolada a partir da raiz, use o ambiente descartável da [reconstrução](../../../../../supabase/README.md).
+
+```sh
+python3 -B -c "import sys;sys.path.insert(0,'scripts');from test_supabase import missing_unique_regression;missing_unique_regression()"
+```
+
+Em uma prova local complementar com migrações temporárias, a comparação aceitou nomes diferentes para as mesmas chaves. A troca da chave primária por `UNIQUE(id)` disparou `Missing PRIMARY KEY(id)`. A troca por uma chave composta `UNIQUE(value, id)` e a ausência de unicidade dispararam `Missing UNIQUE(value)`. O cluster e as cópias temporárias foram removidos.
+
+### Regressão da correção
+
+A [execução 52545550328](https://github.com/MKALLENBACH/oruvi/actions/runs/52545550328) passou nos cinco jobs do commit `6032d3a` e publicou cinco artefatos. O [job de reconstrução](https://github.com/MKALLENBACH/oruvi/actions/runs/52545550328/job/162574420276) confirmou o controle, a divergência de coluna, a ausência comum de UNIQUE e a limpeza dos três clusters. O [job de testes](https://github.com/MKALLENBACH/oruvi/actions/runs/52545550328/job/162574420275) preservou as regressões do workspace e as três coberturas.
+
+| Verificação | Resultado |
+|---|---|
+| `pnpm install --frozen-lockfile`, `python3 scripts/check_docs.py`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck` | Passaram localmente e na CI. |
+| `pnpm test:config` | 25/25, 32/32 linhas (100%). |
+| `pnpm test:supabase` | 10/10 offline, 287/306 linhas (93,79%). |
+| `pnpm test:ci` | 6/6, 109/118 linhas (92,37%). |
+| `pnpm test:workspace` | Cinco regressões e provas negativas da CI passaram localmente e no runner. |
+| `pnpm test:supabase:rebuild` | Código 0 local e na CI. CT-001-017, CT-001-018 e os três cenários do CT-001-026 passaram em PostgreSQL 17.12. Limpeza confirmada nos três cenários. |
+| `git diff --check` | Passou localmente. |
+
+A cobertura é medida por suíte unitária. A reconstrução é uma integração real em bases descartáveis. O [REVIEW.md](REVIEW.md), a migração e o seed permanecem intactos. A correção aguarda nova revisão independente antes do QA.
+
+## Implementação inicial
 
 - [Workflow](../../../../../.github/workflows/pr-checks.yml) e [executor](../../../../../scripts/ci.mjs) com instalação congelada, quatro jobs paralelos independentes, leitura de conteúdo, cancelamento por PR, resumo e evidências de 30 dias. Cada push na main tem grupo próprio.
 - `package.json`, lockfile e configuração do Vitest com cobertura por suíte, inclusive arquivos sem importações. `.gitattributes` preserva LF nos arquivos verificados pelo Prettier em Windows e Linux.
