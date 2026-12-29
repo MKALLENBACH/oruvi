@@ -2,7 +2,7 @@
 
 [EP-002](../EP-002.md) · MVP 0 · ORUVI Core · Technical Story · [#15](https://github.com/MKALLENBACH/oruvi/issues/15)
 
-Backlog · Proposta de prioridade alta e 5 SP · Dependência US-002-001 (#14)
+Refinement · Proposta de prioridade alta e 5 SP · Dependência US-002-001 (#14)
 
 ## Objetivo
 
@@ -13,9 +13,30 @@ Como responsável pela operação, quero limitar recursos administrativos a perf
 - RN-002-002 · Obter identidade da sessão validada e permissões de um vínculo confiável no servidor. Aplicar a matriz de acesso na rota, na operação de servidor e nas políticas RLS da tabela de prova. Negar por padrão e usar apenas registros sintéticos com vínculo de organização.
 - RNF-002-002 · Separar autenticação de autorização. As respostas negadas e os logs devem omitir dados protegidos. Não incluir credenciais privilegiadas no cliente.
 
-## Decisões pendentes
+## Decisões de produto aprovadas · 29/12/2026
 
-Quais perfis e operações fazem parte do piloto, quem atribui o perfil, alcance do administrador e prazo para efetivar revogação.
+| Perfil | Responsabilidade |
+|---|---|
+| Super Admin | Controle integral da ORUVI. Exclusividade para atribuir perfis e alterar permissões. |
+| Administrador | Gestão operacional, sem gestão de permissões. |
+| Comercial | Clientes próprios ou atribuídos pela administração, propostas e contratos. Visão financeira limitada ao valor dos contratos, situação de pagamento e comissões próprias. |
+| Financeiro | Cobranças, repasses e pagamentos. |
+| Operações | Campanhas, anúncios e dispositivos. |
+| Suporte | Atendimento e diagnóstico. |
+| Auditor | Somente leitura. |
+
+- Iniciar o piloto com apenas o Super Admin ativo. Permitir múltiplos perfis por pessoa. As permissões vêm dos perfis. Exceções individuais ficam para evolução futura.
+- Restringir o acesso a uma ou várias cidades ou conceder alcance nacional explícito. Acesso nacional amplia o alcance geográfico dentro das organizações autorizadas. Não concede vínculo com outra organização.
+- Aplicar a revogação na primeira requisição protegida após a alteração, inclusive com sessão existente. No desligamento, desativar a conta, invalidar todas as sessões e preservar o histórico conforme os prazos de retenção.
+- Auditar todas as alterações administrativas com responsável, horário, recurso e valores anteriores e posteriores permitidos. Omitir dados sensíveis, inclusive credenciais, tokens e códigos. Consultas comuns ficam fora dessa obrigação.
+
+## Proposta técnica para a prova de acesso
+
+Usar registros sintéticos com organização, cidade, responsável, comercial atribuído e campos financeiros de teste. A autenticação da #14 identifica a pessoa. Para cada operação, verificar no servidor se existe um vínculo ativo que autorize, em conjunto, a ação, o recurso, os campos e o alcance. Não combinar o alcance de um perfil com as ações de outro. Ausência de vínculo ou de alcance válido resulta em recusa.
+
+Aplicar políticas RLS à seleção de linhas. Limitar os campos também no acesso direto ao banco, por projeção autorizada e privilégios de coluna ou mecanismo equivalente. Impedir leitura da tabela completa por papéis sem essa permissão. O teste deve exercitar o papel real da aplicação.
+
+Para a #16, propor leitura e atualização de um campo sintético de acompanhamento. Não liberar criação nem exclusão. Validar a matriz de operações antes de implementar. Não criar módulos comerciais ou telas de administração de usuários.
 
 ## Critérios propostos
 
@@ -44,7 +65,7 @@ Funcionalidade: Restringir acesso por perfil
 
   Cenário: CT-002-011 · Vínculo revogado
     Dado uma sessão aberta e uma permissão removida
-    Quando consultar após o limite aprovado de revogação
+    Quando realizar a primeira requisição protegida após a revogação
     Então negar novos acessos apesar da sessão anterior
 
   Cenário: CT-002-012 · Origem do perfil
@@ -55,7 +76,7 @@ Funcionalidade: Restringir acesso por perfil
 
 ## Tarefas
 
-- [ ] Aprovar as decisões, registrar os contratos e conferir a dependência.
+- [ ] Validar operações da prova e combinações de perfis e confirmar a integração da #14.
 - [ ] Definir a matriz de acesso e aplicar as decisões no servidor e no banco.
 - [ ] Automatizar os cenários e anexar evidências sanitizadas para revisão e QA.
 
