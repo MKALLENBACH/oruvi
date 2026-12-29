@@ -16,8 +16,15 @@ Registrar por perfil o resultado da página, da operação no servidor e da cons
 - CT-002-007 · Testar cada perfil com contas sintéticas. Comercial vê cliente próprio e atribuído, valor contratual, situação do pagamento e comissão própria. Testar uma cidade, várias e alcance nacional. Usar também um controle positivo por organização.
 - CT-002-008 · Confirmar a negativa na página, operação de servidor e banco sem sessão.
 - CT-002-009 · Negar cliente não atribuído, comissão alheia, dados de repasse ao Comercial, cidade externa e escrita por Auditor isolado. Conferir acesso direto aos campos restritos. Impedir mudança de permissões por qualquer perfil sem Super Admin.
-- CT-002-010 · Cobrir usuário inativo, ausência de alcance e organização externa mesmo com alcance nacional. Combinar Comercial em Canoas com Suporte em Porto Alegre e garantir que o segundo vínculo não amplie a carteira comercial.
+- CT-002-010 · Cobrir usuário inativo, ausência de alcance e organização externa para perfil restrito mesmo com alcance nacional. Combinar Comercial em Canoas com Suporte em Porto Alegre e garantir que o segundo vínculo não amplie a carteira comercial.
 - CT-002-011 · Remover o vínculo com duas sessões abertas. Conferir a negativa no próximo acesso de ambas. Desativar a conta, comprovar o encerramento global e a preservação do histórico. Conferir autor, horário, recurso, antes e depois sanitizados em cada alteração administrativa.
 - CT-002-012 · Ignorar alegações de perfil, organização, carteira ou cidade enviadas pelo cliente. Conferir que nada foi alterado após cada negativa.
+
+## Casos complementares aprovados
+
+- CT-002-007 · Exercitar leitura e alteração do campo autorizado com vínculo válido. Repetir com Super Admin em outra empresa e cidade. Conferir auditoria da consulta entre empresas e da alteração, sem dados sensíveis.
+- CT-002-009 · Verificar função oculta e acesso direto negado. Testar leitura e atualização indevidas por cidade e empresa na aplicação e no banco. Confirmar que o conteúdo original foi preservado.
+- CT-002-011 · Recusar remoção, desativação e retirada do perfil do último Super Admin ativo. Simular duas remoções concorrentes e verificar que resta pelo menos um ativo.
+- CT-002-012 · Recusar alteração de permissão sem nova confirmação TOTP ou com código inválido, mesmo com sessão autenticada. Verificar o controle positivo autorizado e a auditoria. Não criar fluxos financeiros para a prova.
 
 Execução pendente. Registrar versão, ambiente, resultado e evidência de cada caso em [REVIEW.md](REVIEW.md).

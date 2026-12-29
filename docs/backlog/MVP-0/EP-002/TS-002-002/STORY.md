@@ -28,15 +28,25 @@ Como responsável pela operação, quero limitar recursos administrativos a perf
 - Iniciar o piloto com apenas o Super Admin ativo. Permitir múltiplos perfis por pessoa. As permissões vêm dos perfis. Exceções individuais ficam para evolução futura.
 - Restringir o acesso a uma ou várias cidades ou conceder alcance nacional explícito. Acesso nacional amplia o alcance geográfico dentro das organizações autorizadas. Não concede vínculo com outra organização.
 - Aplicar a revogação na primeira requisição protegida após a alteração, inclusive com sessão existente. No desligamento, desativar a conta, invalidar todas as sessões e preservar o histórico conforme os prazos de retenção.
-- Auditar todas as alterações administrativas com responsável, horário, recurso e valores anteriores e posteriores permitidos. Omitir dados sensíveis, inclusive credenciais, tokens e códigos. Consultas comuns ficam fora dessa obrigação.
+- Auditar todas as alterações administrativas com responsável, horário, recurso e valores anteriores e posteriores permitidos. Omitir dados sensíveis, inclusive credenciais, tokens e códigos. As consultas entre empresas também exigem auditoria.
 
-## Proposta técnica para a prova de acesso
+## Decisões 11 a 18 aprovadas
+
+- Somar as permissões dos perfis ativos sem transferir o alcance de um vínculo para outro. Cada autorização deve ser satisfeita integralmente pelo mesmo vínculo.
+- O Super Admin ativo tem alcance global em empresas, cidades e operações da ORUVI. Auditar consultas entre empresas, inclusive as de leitura. O alcance nacional dos demais perfis não concede essa exceção.
+- Impedir que remoção, desativação ou perda de perfil deixe a ORUVI sem Super Admin ativo, inclusive sob concorrência.
+- Ocultar funções sem permissão. Em tentativa direta por pessoa autenticada sem permissão, apresentar acesso negado sem revelar conteúdo protegido.
+- Exigir nova confirmação TOTP para alterações de permissões, mudanças de dados bancários e aprovação de repasses. O login com MFA por si só não autoriza essas ações.
+- Na prova, validar leitura e atualização de um campo de acompanhamento sintético, em cidades e organizações distintas. Não incluir criação nem exclusão.
+- Para entregas futuras, prever permissões temporárias com expiração automática e redistribuição manual de carteira pelo Super Admin, preservando histórico e comissões adquiridas. Dados bancários e repasses terão a confirmação aplicada quando esses fluxos existirem.
+
+## Contrato da prova de acesso
 
 Usar registros sintéticos com organização, cidade, responsável, comercial atribuído e campos financeiros de teste. A autenticação da #14 identifica a pessoa. Para cada operação, verificar no servidor se existe um vínculo ativo que autorize, em conjunto, a ação, o recurso, os campos e o alcance. Não combinar o alcance de um perfil com as ações de outro. Ausência de vínculo ou de alcance válido resulta em recusa.
 
 Aplicar políticas RLS à seleção de linhas. Limitar os campos também no acesso direto ao banco, por projeção autorizada e privilégios de coluna ou mecanismo equivalente. Impedir leitura da tabela completa por papéis sem essa permissão. O teste deve exercitar o papel real da aplicação.
 
-Para a #16, propor leitura e atualização de um campo sintético de acompanhamento. Não liberar criação nem exclusão. Validar a matriz de operações antes de implementar. Não criar módulos comerciais ou telas de administração de usuários.
+Para a #16, testar separadamente contas restritas e a exceção global auditada. Usuários restritos não podem ler nem modificar registros de outra organização, inclusive por acesso direto. Não criar módulos comerciais ou telas de administração de usuários.
 
 ## Critérios propostos
 
@@ -76,7 +86,8 @@ Funcionalidade: Restringir acesso por perfil
 
 ## Tarefas
 
-- [ ] Validar operações da prova e combinações de perfis e confirmar a integração da #14.
+- [x] Aprovar operações da prova e combinações de perfis.
+- [ ] Confirmar a integração da #14.
 - [ ] Definir a matriz de acesso e aplicar as decisões no servidor e no banco.
 - [ ] Automatizar os cenários e anexar evidências sanitizadas para revisão e QA.
 
