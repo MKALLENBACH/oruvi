@@ -1,0 +1,77 @@
+name: PR checks
+run-name: ${{ github.event_name }} · ${{ github.event.action || 'main' }} · ${{ github.event.pull_request.head.sha || github.sha }}
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('push-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SUITE: install
+    steps: &checks
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Prepare incompatible Node for CT-001-009
+        if: env.SUITE == 'tests'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.22.0"
+          package-manager-cache: false
+      - if: env.SUITE == 'tests'
+        run: echo "NODE22_BIN=$(command -v node)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Prepare PostgreSQL 17 for isolated clusters
+        if: env.SUITE == 'rebuild'
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf
+          sudo apt-get install --no-install-recommends -y postgresql-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+          python3 -m pip install 'psycopg[binary]==3.2.13'
+      - name: Run checks and record results
+        if: ${{ !cancelled() }}
+        run: node scripts/ci.mjs "$SUITE" "${{ job.status == 'success' && 'ready' || 'setup-failed' }}"
+      - name: Save sanitized metrics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checks-${{ env.SUITE }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/checks-${{ env.SUITE }}.md
+          if-no-files-found: error
+          retention-days: 30
+
+  checks:
+    needs: install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [docs, quality, tests, rebuild]
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps: *checks

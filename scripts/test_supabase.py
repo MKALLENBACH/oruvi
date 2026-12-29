@@ -24,11 +24,10 @@ def require(condition, reason):
 
 
 @contextmanager
-def cluster():
+def cluster(base):
     # Prevent libpq from inheriting alternate addresses, service files or options.
     require(not any(key.upper().startswith("PG") for key in os.environ),
             "Run with a clean environment (remove PG* overrides)")
-    base = Path(tempfile.gettempdir()) / ("oruvi-" + secrets.token_hex(16))
     if os.name == "nt":
         # Inherit the per-user temp ACL for the restricted Windows postgres process.
         base.mkdir()
@@ -112,12 +111,15 @@ def isolation(db):
         require(not db.execute("select * from oruvi_test.fixture").fetchall(), "RLS leaked rows")
 
 
-def snapshot(db):
+def snapshot(db, *, diverge=False):
     migrate_and_seed(db, SUPABASE / "migrations")
     first = rows(db)
     db.execute((SUPABASE / "seed.sql").read_text(encoding="utf8"))
     require(rows(db) == first, "Seed changed on second run")
     isolation(db)
+    if diverge:
+        # Only the second, already validated disposable copy is changed.
+        db.execute("alter table oruvi_test.fixture add column probe integer")
     columns = db.execute("""
         select table_name, column_name, data_type, is_nullable, column_default
         from information_schema.columns where table_schema = 'oruvi_test'
@@ -157,14 +159,40 @@ def invalid_migration(db):
             raise RuntimeError("Invalid migration accepted")
 
 
+class SchemaMismatch(RuntimeError):
+    pass
+
+
+def rebuild(*, diverge=False):
+    base = Path(tempfile.gettempdir()) / ("oruvi-" + secrets.token_hex(16))
+    try:
+        with cluster(base) as connect:
+            if not diverge:
+                with connect("negative_db") as db:
+                    invalid_migration(db)
+            with connect("first_db") as db:
+                left = snapshot(db)
+            with connect("second_db") as db:
+                right = snapshot(db, diverge=diverge)
+            require(left[0] == [("fixture", "id", "uuid", "NO", None),
+                                ("fixture", "value", "text", "NO", None)],
+                    "Unexpected reference columns")
+            if left[0] != right[0]:
+                raise SchemaMismatch("Column mismatch")
+            require(left == right, "Schema or fixture mismatch")
+    finally:
+        require(not base.exists(), "Disposable cluster was not removed")
+
+
 if __name__ == "__main__":
     require(len(sys.argv) == 1, "This test does not accept a target or arguments")
-    with cluster() as connect:
-        with connect("negative_db") as db:
-            invalid_migration(db)
-        with connect("first_db") as db:
-            left = snapshot(db)
-        with connect("second_db") as db:
-            right = snapshot(db)
-        require(left == right, "Schema or fixture mismatch")
+    rebuild()
     print("CT-001-018 OK, two independent databases, RLS and client isolation OK")
+    print("CT-001-026 control OK, cluster removed")
+    try:
+        rebuild(diverge=True)
+    except SchemaMismatch as error:
+        require(error.args == ("Column mismatch",), "Unexpected mismatch")
+        print("CT-001-026 OK, column mismatch rejected, cluster removed")
+    else:
+        raise RuntimeError("Divergent schemas accepted")

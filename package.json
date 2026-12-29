@@ -15,14 +15,17 @@
     "supabase:diagnose": "node scripts/supabase-dev.mjs diagnose",
     "supabase:preview": "node scripts/supabase-dev.mjs preview",
     "test:supabase:dev": "node scripts/supabase-dev.mjs verify",
-    "test:supabase": "node --test --experimental-test-coverage --test-coverage-lines=80 --test-coverage-include=scripts/supabase-dev.mjs --test-coverage-include=scripts/supabase-mcp.mjs scripts/supabase.test.mjs",
+    "test:ci": "c8 --all --include=scripts/ci*.mjs --exclude=**/*.test.mjs --reports-dir=coverage/ci --reporter=text --reporter=json-summary --check-coverage --lines=80 node --test scripts/ci.test.mjs",
+    "test:supabase": "c8 --all --include=scripts/supabase*.mjs --exclude=**/*.test.mjs --reports-dir=coverage/supabase --reporter=text --reporter=json-summary --check-coverage --lines=80 node --test scripts/supabase.test.mjs",
     "test:supabase:rebuild": "python3 scripts/test_supabase.py"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "c8": "12.0.0",
     "eslint": "10.17.0",
     "prettier": "3.8.1",
     "supabase": "2.122.1",
-    "turbo": "2.8.3"
+    "turbo": "2.8.3",
+    "yaml": "2.9.1"
   }
 }

@@ -95,4 +95,32 @@ O resultado imutável contém apenas APP_ENV e SUPABASE_URL normalizada. Mantenh
 
 O desenvolvimento diário usa Supabase Cloud DEV. Docker local é opcional. Com a instalação congelada, execute `pnpm test:config` e `pnpm test:supabase` para testar os contratos offline. A [operação de DEV](supabase/README.md) explica a política de destino, o MCP de leitura, a prévia, a autorização humana e a recuperação em caso de indisponibilidade.
 
-Com a política e o OAuth configurados, use `pnpm supabase:diagnose` e `pnpm supabase:preview`. Após a aplicação revisada da migração e da carga, use `pnpm test:supabase:dev`. Reserve `pnpm test:supabase:rebuild` para um executor com PostgreSQL 17 descartável. A integração no GitHub Actions pertence à #6.
+Com a política e o OAuth configurados, use `pnpm supabase:diagnose` e `pnpm supabase:preview`. Após a aplicação revisada da migração e da carga, use `pnpm test:supabase:dev`. Reserve `pnpm test:supabase:rebuild` para um executor com PostgreSQL 17 descartável.
+
+## Verificações de PR · TS-001-004
+
+O [workflow](.github/workflows/pr-checks.yml) roda na abertura, reabertura e atualização de PRs, inclusive Draft, e em cada push na main. Uma atualização cancela somente a execução anterior do mesmo PR. Confira o evento, o SHA da branch e o SHA testado no resumo de cada job. Em PR, o checkout inclui a integração proposta com a base.
+
+Para reproduzir, use um checkout limpo, as versões de Node e pnpm da raiz e Python 3.12. Configure `NODE22_BIN` conforme a TS-001-001. Não carregue arquivos de ambiente, configurações de nuvem ou credenciais. A primeira instalação congelada libera quatro jobs independentes. Execute os grupos abaixo a partir da raiz. Cada grupo repete a instalação no próprio executor.
+
+```sh
+node scripts/ci.mjs install
+node scripts/ci.mjs docs
+node scripts/ci.mjs quality
+node scripts/ci.mjs tests
+# Somente em executor descartável preparado conforme supabase/README.md
+node scripts/ci.mjs rebuild
+```
+
+| Grupo | Comandos depois de `pnpm install --frozen-lockfile` |
+|---|---|
+| docs | `python3 scripts/check_docs.py` |
+| quality | `pnpm lint`, `pnpm format:check`, `pnpm typecheck` |
+| tests | `pnpm test:workspace`, `pnpm test:config`, `pnpm test:supabase`, `pnpm test:ci` |
+| rebuild | `pnpm test:supabase:rebuild` com [PostgreSQL 17 e psycopg](supabase/README.md) |
+
+O teste do workspace induz erros em cópia temporária dos caminhos do índice. Inclua arquivos novos no índice antes da execução. O teste de reconstrução usa clusters próprios em loopback, compara a estrutura e a carga ordenada, repete com uma coluna extra na segunda base e verifica a limpeza em ambos os casos. Docker e acesso aos projetos Supabase são dispensáveis.
+
+A cobertura mínima é 80% das linhas de **cada** suíte unitária. O Vitest inclui `packages/config/src/**/*.ts` exceto declarações. O c8 inclui os módulos `scripts/supabase*.mjs` e `scripts/ci*.mjs` em suítes separadas. Arquivos sem importações contam. Testes, código gerado e configurações sem lógica ficam fora da métrica. As provas de instalação, documentação e integração são verificações de comportamento, sem percentual próprio. Falhas, ausência de métricas obrigatórias ou resultado abaixo do limite reprovam o job.
+
+O resumo mostra comandos, resultados, duração e cobertura aplicável. Os artefatos `checks-*` retêm apenas essas métricas e a identificação da execução por 30 dias, inclusive em falhas com evidência disponível. Uma falha de instalação inicial impede os quatro jobs. Falhas posteriores preservam os resultados independentes. O fluxo usa apenas leitura de conteúdo e não altera as condições de merge.
