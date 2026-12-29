@@ -36,7 +36,19 @@ Windows, Node 24.24.0, pnpm 10.28.2, Python 3.12.16, Node 22.22.0 para o teste d
 
 ## GitHub Actions
 
-Pendente de observação no PR em Draft. As simulações locais não comprovam a execução no GitHub.
+O [PR #13](https://github.com/MKALLENBACH/oruvi/pull/13) foi aberto em Draft. O runner Ubuntu 24.04 executou Node 24.24.0, pnpm 10.28.2, Python 3.12 e PostgreSQL 17.12. Os SHAs abaixo identificam a ponta da branch em cada evento. O resumo também identifica o checkout testado.
+
+| Evento e SHA | Evidência real |
+|---|---|
+| Abertura · `092f71f` | [52536919794](https://github.com/MKALLENBACH/oruvi/actions/runs/52536919794) iniciou em Draft. Instalação e documentação passaram. A atualização do mesmo PR cancelou os jobs ainda ativos. |
+| Atualização · `42013d2` | [52537069695](https://github.com/MKALLENBACH/oruvi/actions/runs/52537069695) falhou como previsto no CT-001-022. O manifesto divergente em cópia temporária causou ERR_PNPM_OUTDATED_LOCKFILE. Matriz ignorada e artefato de falha disponível. |
+| Atualização · `ccfc3e5` | [52537268508](https://github.com/MKALLENBACH/oruvi/actions/runs/52537268508) falhou como previsto no CT-001-023. Em cópia temporária, ESLint identificou no-unused-vars. Prettier e typecheck passaram. Documentação, testes e reconstrução passaram independentemente. |
+| Atualização · `dde1f6c` | [52537858053](https://github.com/MKALLENBACH/oruvi/actions/runs/52537858053) passou nos cinco jobs após a remoção das etapas de prova temporárias. Nenhum defeito de entrada foi versionado. |
+
+- [Testes](https://github.com/MKALLENBACH/oruvi/actions/runs/52537858053/job/162547901066) confirmaram CT-001-008, 020, 021, 022 e 023 e as cinco regressões do workspace. Coberturas idênticas às locais. A inclusão de módulos sem importações foi comprovada separadamente em configuração, Supabase e CI.
+- [Reconstrução](https://github.com/MKALLENBACH/oruvi/actions/runs/52537858053/job/162547901101) confirmou CT-001-017, 018 e 026 no executor descartável. A única diferença induzida foi a coluna extra. A limpeza foi confirmada tanto no controle como na divergência.
+- CT-001-024 teve permissão explícita `contents: read` e metadados de leitura do GitHub. Os resumos registraram comandos, resultados, duração, cobertura e omissões. A inspeção dos ZIPs das execuções de falha e sucesso encontrou 1, 5 e 5 artefatos, respectivamente. Cada um continha um único Markdown com campos permitidos e retenção de 30 dias. Sem logs brutos, cópias do banco ou variáveis de ambiente.
+- CT-001-007 passou na abertura e atualização do PR, com cancelamento observado no mesmo PR. Reabertura e concorrência com outro PR foram conferidas pelo contrato do workflow, sem evento real. O push na main continua pendente. O PR registra a execução do commit documental posterior.
 
 ## Homologação e limitações
 
