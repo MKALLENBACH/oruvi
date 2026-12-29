@@ -90,3 +90,9 @@ const config = loadPublicConfig(source, policy);
 ```
 
 O resultado imutável contém apenas APP_ENV e SUPABASE_URL normalizada. Mantenha credenciais privadas no servidor, fora do objeto público e do Git. Erros de validação informam o campo e a categoria `required`, `invalid` ou `unauthorized`. Evite registrar a entrada original. O teste mede as linhas de todos os fontes TypeScript em src, inclusive os não importados, exceto declarações de tipo. O limite mínimo é 80%.
+
+## Supabase Cloud DEV · TS-001-003
+
+O desenvolvimento diário usa Supabase Cloud DEV. Docker local é opcional. Com a instalação congelada, execute `pnpm test:config` e `pnpm test:supabase` para testar os contratos offline. A [operação de DEV](supabase/README.md) explica a política de destino, o MCP de leitura, a prévia, a autorização humana e a recuperação em caso de indisponibilidade.
+
+Com a política e o OAuth configurados, use `pnpm supabase:diagnose` e `pnpm supabase:preview`. Após a aplicação revisada da migração e da carga, use `pnpm test:supabase:dev`. Reserve `pnpm test:supabase:rebuild` para um executor com PostgreSQL 17 descartável. A integração no GitHub Actions pertence à #6.
