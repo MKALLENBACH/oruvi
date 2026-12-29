@@ -110,6 +110,24 @@ it("CT-002-019/022 recovery, assisted rejection and cancel", async () => {
   next({ step: "panel" });
   await submit();
 });
+it("CT-002-004 ignores an expired poll that finishes after explicit logout", async () => {
+  const { send, navigate } = mock();
+  let resolve!: (d: Decision) => void;
+  send
+    .mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    )
+    .mockResolvedValueOnce({ step: "signedOut" });
+  render(<Panel session={{ step: "panel", remaining: 60000 }} />);
+  fireEvent(document, new Event("visibilitychange"));
+  await click("Sair deste dispositivo");
+  await act(async () => resolve({ step: "expired" }));
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledWith("/");
+});
 it("CT-002-021 blocks the interface at the deadline without activity", async () => {
   vi.useFakeTimers();
   const { navigate } = mock();

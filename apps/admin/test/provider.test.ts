@@ -15,14 +15,14 @@ const user = {
   app_metadata: { oruvi_admin: true, oruvi_recovery: false },
   factors: [{ id: factor, factor_type: "totp", status: "verified" }],
 };
-const jwt = (aal: string) =>
+const jwt = (aal: string, exp = Math.floor(Date.now() / 1000) + 3600) =>
   "header." +
   Buffer.from(
     JSON.stringify({
       aal,
       sub: id,
       session_id: randomUUID(),
-      exp: Date.now() / 1000 + 3600,
+      exp,
     }),
   ).toString("base64url") +
   ".signature";
@@ -106,6 +106,15 @@ it("CT-002-002/005/006 never trusts user metadata, a revoked bearer or AAL1", as
   await expect(auth.current({ ...token, access: jwt("aal1") })).rejects.toThrow(
     Invalid,
   );
+  for (const exp of [
+    Math.floor(Date.now() / 1000) - 1,
+    Math.floor(Date.now() / 1000) + 3600.5,
+  ]) {
+    reply(user);
+    await expect(
+      auth.current({ ...token, access: jwt("aal2", exp) }),
+    ).rejects.toThrow(Invalid);
+  }
   reply({}, 401);
   await expect(auth.current(token)).rejects.toThrow(Invalid);
   await expect(

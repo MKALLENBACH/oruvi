@@ -9,6 +9,7 @@ export function Panel({ session }: { session: Decision }) {
     [busy, pending] = useState(false),
     [message, notify] = useState("");
   const deadline = useRef(Date.now() + (session.remaining ?? 0));
+  const exiting = useRef(false);
   useEffect(() => {
     let alive = true,
       last = 0,
@@ -19,7 +20,7 @@ export function Panel({ session }: { session: Decision }) {
       navigate("/?status=" + reason);
     };
     const tick = async (e?: Event) => {
-      if (!alive) return;
+      if (!alive || exiting.current) return;
       if (Date.now() >= deadline.current) {
         end("expired");
         return;
@@ -31,7 +32,8 @@ export function Panel({ session }: { session: Decision }) {
       const before = Date.now();
       const reply = await send({ action: active ? "touch" : "check" });
       inFlight = false;
-      if (!alive) return;
+      // An activity request queued by the click may finish after logout.
+      if (!alive || exiting.current) return;
       if (reply.step !== "panel") {
         end(reply.step);
         return;
@@ -51,7 +53,8 @@ export function Panel({ session }: { session: Decision }) {
     window.addEventListener("pageshow", back);
     const timer = setInterval(tick, 30000);
     const timeout = setInterval(() => {
-      if (alive && Date.now() >= deadline.current) end("expired");
+      if (alive && !exiting.current && Date.now() >= deadline.current)
+        end("expired");
     }, 500);
     return () => {
       alive = false;
@@ -64,6 +67,8 @@ export function Panel({ session }: { session: Decision }) {
     };
   }, []);
   async function act(input: Input) {
+    if (exiting.current) return;
+    exiting.current = input.action === "logout" || input.action === "logoutAll";
     pending(true);
     const result = await send(input);
     pending(false);
@@ -72,6 +77,7 @@ export function Panel({ session }: { session: Decision }) {
       navigate("/");
       return;
     }
+    exiting.current = false;
     notify(
       result.step === "done"
         ? "Decisão registrada."
