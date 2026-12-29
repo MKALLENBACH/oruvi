@@ -21,3 +21,14 @@ Reprodução em PostgreSQL 17.12 descartável: criar apenas o esquema oruvi_test
 Confirmar a referência aprovada e a prévia da CLI vinculada antes da aplicação. Preservar a versão 20261228000100 no histórico. O seed é uma operação separada. Verificar novamente histórico, RLS, permissões e os dois registros pelo CT-001-005. Não usar reset remoto. CI conjunta na #6.
 
 QA independente e homologação humana pendentes.
+
+## Revalidação independente · 8035e83
+
+**Ressalva resolvida.** A comparação com fce3799 contém quatro arquivos. A migração e o seed foram preservados. Nenhum novo impedimento encontrado no escopo da correção.
+
+- Executei o teste de esquema órfão contra a implementação anterior. O teste falhou porque a prévia não recusou a divergência. No commit 8035e83 o mesmo teste passou, inclusive com cobertura complementar para respostas incompletas e combinações inconsistentes.
+- Executei a consulta extraída de runDev em transações somente leitura no PostgreSQL 17.12 descartável. Presença de esquema e tabela respectivamente: falso/falso em base vazia, verdadeiro/falso no esquema isolado e verdadeiro/verdadeiro após a migração. Reproduzi o erro 42P06 ao aplicar a migração diretamente na cópia com esquema isolado.
+- Configuração 25/25 com 100% de linhas, scripts 10/10 com 93,79% de linhas e workspace 5/5. Reconstrução, falha de migração, repetição do seed, isolamento de clientes, RLS, tipagem, lint, formatação e validação documental passaram.
+- Em DEV, consulta de leitura confirmou PostgreSQL 17.12, esquema e tabela ausentes e histórico vazio. Não executei a prévia da CLI vinculada, migração nem seed em DEV.
+
+Revisão da correção concluída. Manter o PR em rascunho. Antes de escrever, obter autorização explícita para o projeto, versão e carga, confirmar o vínculo e a prévia da CLI. Preservar a versão 20261228000100. CT-001-005 remoto, QA e homologação seguem pendentes.
