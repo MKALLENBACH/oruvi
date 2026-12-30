@@ -15,9 +15,9 @@ pnpm test:admin:integration
 
 A integração requer Chrome instalado. Em Windows, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` com o caminho de chrome.exe. Em Linux o padrão é `/usr/bin/google-chrome`. Para salvar as nove capturas da entrada vazia, defina `ADMIN_SCREENSHOTS` com um diretório externo ao Git. O teste usa o build do painel com PostgreSQL temporário e um simulador HTTP do Auth restrito ao loopback. O simulador só é iniciado pela configuração do Playwright. Não há modo de demonstração na aplicação. A validação de relógio e respostas de indisponibilidade também usa dados sintéticos.
 
-## Preparação de DEV após autorização
+## Preparação do Auth em DEV
 
-A [migração pendente](../../supabase/migrations/20261229200017_admin_auth.sql) cria o esquema privado `admin_auth`, as tabelas de estado e auditoria, RLS, o papel sem login `oruvi_admin_auth`, o índice de expurgo e a função restrita de limpeza. Não altera tabelas de negócio, objetos de Auth ou a carga da #5. Revise eventuais colisões do papel antes de autorizar a aplicação. Siga o [procedimento de destino e prévia](../../supabase/README.md) e interrompa em caso de divergência. Não reaplique o seed da #5 para esta história.
+A [migração do Admin](../../supabase/migrations/20261229200017_admin_auth.sql) foi aplicada em DEV em 30/12/2026. O esquema privado `admin_auth`, as tabelas de estado e auditoria, RLS, o papel sem login `oruvi_admin_auth`, os índices e a função restrita de limpeza foram conferidos. O agendamento `oruvi-admin-retention` já está ativo no banco. Consulte as [evidências](../../docs/backlog/MVP-0/EP-002/US-002-001/IMPLEMENTATION-REPORT.md). Para conferir o estado, siga o [procedimento de destino e prévia](../../supabase/README.md). Não reaplique a migração ou o seed da #5.
 
 O operador deve provisionar separadamente uma conexão de servidor sem privilégios administrativos que possa assumir apenas o papel de aplicação. O papel permite ler e atualizar estado e inserir auditoria. A leitura da auditoria fica com o responsável autorizado pelo banco. Nunca use a senha da conta do painel para essa conexão.
 

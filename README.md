@@ -3,7 +3,7 @@ ORUVI — Digital Advertising & Mobility Platform
 
 A ORUVI exibe campanhas em tablets voltados aos passageiros. O MVP 0 verifica a reprodução, a presença no banco traseiro e a conciliação de inserções mesmo quando a conexão cai.
 
-**Estado atual** · Workspace, Supabase Cloud DEV conforme a [ADR-001](docs/architecture/ADR-001.md) e [ORUVI Admin](apps/admin/README.md) em revisão. A migração de autenticação depende de autorização antes do uso em DEV.
+**Estado atual** · Workspace e Supabase Cloud DEV conforme a [ADR-001](docs/architecture/ADR-001.md). A migração do [ORUVI Admin](apps/admin/README.md) foi aplicada em DEV. A validação com Supabase Auth e TOTP reais continua pendente.
 
 ## Comece aqui
 

@@ -2,7 +2,50 @@
 
 [Issue #14](https://github.com/MKALLENBACH/oruvi/issues/14) · [PR #19 em Draft](https://github.com/MKALLENBACH/oruvi/pull/19) · EP-002 · MVP 0 · 13 SP
 
-**Aguardando nova revisão independente, QA e homologação humana.** O código corrigido e testado está em [7ba2b02](https://github.com/MKALLENBACH/oruvi/commit/7ba2b02f4e200a6dca9f9c6fc4db0f4e1f9372f6). A aplicação da migração em DEV requer autorização separada.
+**Banco DEV atualizado. Integração real com Supabase Auth e TOTP pendente.** O responsável informou a aprovação independente de [bbefebd](https://github.com/MKALLENBACH/oruvi/commit/bbefebd9460075d3f3df668bc3fdbdfa1141f653) e autorizou expressamente a migração. O registro independente em `REVIEW.md` foi preservado. O PR permanece em Draft, aguardando QA e homologação humana.
+
+## Aplicação em Supabase Cloud DEV · 30/12/2026
+
+O checkout limpo do PR #19 correspondia ao commit revisado. O [SQL aplicado](../../../../../supabase/migrations/20261229200017_admin_auth.sql) coincidiu byte a byte com o arquivo versionado. SHA-256 `d3cef11a4221bc3c8aaa66fda61d9a1b9b3ca6059c38634402b499365f28ab55`.
+
+| Etapa | Evidência sanitizada |
+|---|---|
+| Destino | Organização, referência, host e vínculo conferidos no único DEV autorizado, São Paulo (sa-east-1), Free e ativo. CLI 2.122.1. |
+| Leitura | Após renovação do OAuth, `pnpm supabase:diagnose` confirmou PostgreSQL 17.12 e `transaction_read_only = on`. O MCP estava restrito ao projeto e ao grupo database. |
+| Antes | `pnpm supabase:preview` e `pnpm exec supabase migration list --linked` confirmaram só `20261228000100` aplicada. Esquema e papel do Admin ausentes. Fixture com os dois pares sintéticos exatos. |
+| Prévia CLI | `pnpm exec supabase db push --linked --dry-run` listou exclusivamente `20261229200017_admin_auth.sql`. Listas de seeds e arquivos de papéis vazias. |
+| Aplicação | Após nova conferência do destino, SQL, agendador e prévia, `pnpm exec supabase db push --linked --yes` aplicou a única versão autorizada. Saída 0 às 14h05 UTC. |
+| Depois | CLI e MCP confirmaram as duas versões em ordem, sem pendência. `pnpm supabase:preview` e `pnpm test:supabase:dev` passaram. CT-001-005 real em DEV, com os dois pares originais, RLS e isolamento preservados. |
+
+### Estrutura e privilégios efetivos
+
+Consultas somente leitura aos catálogos e às funções de verificação de privilégios confirmaram o esquema privado `admin_auth`, tabelas `accounts` e `audit` inicialmente vazias, colunas esperadas, dois CHECK validados, chave primária em `account_key` e índice de `event_at`, ambos válidos e prontos. RLS ativo nas duas tabelas. Políticas `server_state` e `server_append` restritas ao papel da aplicação.
+
+| Papel | Esquema | accounts | audit | purge_expired() |
+|---|---|---|---|---|
+| PUBLIC | Sem concessões | Nenhuma | Nenhuma | Sem execução |
+| anon, authenticated e service_role | Sem USAGE ou CREATE | Nenhuma | Nenhuma | Sem execução |
+| oruvi_admin_auth | USAGE sem CREATE | SELECT, INSERT, UPDATE | INSERT | EXECUTE |
+
+Sem concessões adicionais por coluna. O papel da aplicação não tem login, superusuário, bypass de RLS, criação de bancos ou papéis, replicação ou papéis herdados. A função SQL retorna void, usa SECURITY DEFINER e search_path vazio. O corpo conferido aplica o corte inclusivo de 4.320 horas. Nenhuma chamada manual de expurgo foi feita em DEV.
+
+### Retenção e agendamento
+
+O diagnóstico anterior indicava pg_cron desativado. A consulta em DEV encontrou a extensão 1.6.4 já instalada. A aplicação ficou interrompida até o responsável autorizar a conferência e o agendamento previsto no SQL. O processo agendador estava ativo, apontava para o banco correto e o nome estava livre. Nenhuma extensão foi habilitada.
+
+A migração criou o job `oruvi-admin-retention` com frequência de um minuto. A conferência em `cron.job_run_details` registrou três sucessos consecutivos, às 14h06, 14h07 e 14h08 UTC, e zero falhas nessa amostra. A tabela estava vazia. O corte de 180 dias com registros sintéticos foi testado apenas em PostgreSQL descartável. Recomenda-se manter esse job como agendador principal, sem criar outro, e monitorar falhas ou ausência de execução por mais de dois intervalos. Conferir a retomada após eventual pausa do projeto.
+
+### Regressão e próximos passos
+
+- Após a aplicação, passaram `pnpm test:config` (25), `pnpm test:supabase` (10), `pnpm test:ci` (6) e `pnpm test:admin` (51). Cobertura por suíte de 100%, 93,79%, 92,74% e 500/562 linhas no Admin (88,96% no Vitest, 88,97% arredondado na CI). Lint, Prettier, TypeScript, `python3 scripts/check_docs.py` e `git diff --check` passaram. A regressão isolada de workspace, reconstrução e navegador pode ser consultada nos [checks do PR](https://github.com/MKALLENBACH/oruvi/pull/19/checks).
+- O banco foi validado no Cloud. O Auth dos testes automatizados continua simulado. Não houve seed remoto, reset, alteração manual de histórico, provisionamento de usuários ou login de serviço, alteração das configurações de Auth, Docker, deploy ou merge.
+- Para concluir a integração, validar privacidade e IP confiável, preparar a conexão restrita e segredos somente no servidor e disponibilizar duas contas sintéticas autorizadas conforme o [guia do Admin](../../../../../apps/admin/README.md). Confirmar a configuração TOTP e os limites do provedor. Homologar em localhost com DEV a leitura do QR, AAL2, renovação, troca interrompida do fator, recuperação assistida, seleção de dispositivos, revogação e auditoria.
+
+---
+
+## Histórico anterior à aplicação em DEV
+
+As pendências de autorização descritas abaixo são históricas. A execução de 30/12/2026 está registrada acima.
 
 ## Correções após a revisão de a04bb4b
 
