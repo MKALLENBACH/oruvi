@@ -20,6 +20,18 @@ Comece cada nova tarefa com o modo Caveman ativo. Aplique esse estilo somente à
 
 Preserve a profundidade da análise, a qualidade da implementação, a arquitetura, a segurança, o desempenho, os testes, a cobertura e as regras de governança. Mantenha linguagem profissional completa em código, comentários, documentação, README, histórias, critérios de aceite, casos de teste, relatórios, PRs, commits e mensagens da aplicação.
 
+### Instalação do Caveman no Codex
+
+1. No início de cada tarefa da ORUVI no Codex, verifique se a skill `caveman` de `JuliusBrussee/caveman` está disponível entre as skills carregadas ou instalada nos diretórios de skills do usuário ou do projeto. Se já estiver instalada, reutilize-a sem reinstalar ou atualizar.
+2. Se estiver ausente, instale a integração somente para o Codex no ambiente do usuário. Execute o comando abaixo com `npx` disponível. Para npm 12 ou superior, acrescente `--allow-git=root` logo após `npx`.
+
+   ```sh
+   npx -y github:JuliusBrussee/caveman#95227c7c981aa64e97c2398cb3d704e2612fe4b7 -- --only codex --minimal --non-interactive
+   ```
+
+3. Confirme a instalação pela presença da skill e use `$caveman` quando disponível. Se for necessário reiniciar a sessão, informe isso. Não altere dependências da ORUVI, não habilite proxies nem aprove hooks automaticamente. Não execute o instalador em CI, build ou produção.
+4. Se a instalação estiver bloqueada ou falhar, informe o motivo brevemente e prossiga com as regras de chat acima. Não declare a instalação concluída sem confirmação.
+
 ### Comandos do usuário
 
 - `CAVEMAN ON` ativa a comunicação concisa. Confirme apenas com “Caveman ON.”
