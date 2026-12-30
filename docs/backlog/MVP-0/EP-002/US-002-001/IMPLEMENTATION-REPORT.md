@@ -2,7 +2,70 @@
 
 [Issue #14](https://github.com/MKALLENBACH/oruvi/issues/14) · [PR #19 em Draft](https://github.com/MKALLENBACH/oruvi/pull/19) · EP-002 · MVP 0 · 13 SP
 
-**Aguardando revisão independente, QA e homologação humana.** O código de aplicação testado está em [19d2654](https://github.com/MKALLENBACH/oruvi/commit/19d26547f84872b8703b4d7d4e6f336c6b713cf1). A aplicação da migração em DEV requer autorização separada.
+**Aguardando nova revisão independente, QA e homologação humana.** O código corrigido e testado está em [7ba2b02](https://github.com/MKALLENBACH/oruvi/commit/7ba2b02f4e200a6dca9f9c6fc4db0f4e1f9372f6). A aplicação da migração em DEV requer autorização separada.
+
+## Correções após a revisão de a04bb4b
+
+As duas ressalvas vieram do responsável na solicitação de correção. O arquivo de revisão independente permanece intacto. A entrega continua na mesma branch do PR #19 em Draft, com a issue #14 aberta.
+
+### Reprodução e correção
+
+O [commit de reprodução](https://github.com/MKALLENBACH/oruvi/commit/49b7e6d993a123c5fc4176989d2e0158d44507d0) acrescentou somente testes ao código revisado. O comando abaixo seleciona os casos de revisão. Na execução inicial havia oito testes novos e todos falharam. Repeti a seleção imediatamente após a correção e os mesmos oito passaram. Os testes antigos foram executados na regressão integral.
+
+```sh
+pnpm --filter @oruvi/admin exec vitest run test/auth.test.ts -t "REV-00" --reporter=verbose
+```
+
+| Cenário | RED em a04bb4b com testes novos | GREEN |
+|---|---|---|
+| REV-001 · Cancelamento após o QR | Outro código válido recebeu `denied` | Outro código iniciou nova vinculação. O usado continuou inválido. |
+| REV-001 · Remoção indisponível | Próximo código recusado | Retomada na tentativa original ou nova prova com outro código. |
+| REV-001 · Inscrição indisponível | Próximo código recusado | Nova inscrição possível sem exigir o fator já removido. |
+| REV-001 · Expiração | Próximo código recusado | A tentativa expirada não confirma TOTP. Uma nova tentativa aceita outro código. |
+| REV-001 · Reinício | Próximo código recusado após recarregar o estado | Os verificadores restantes sobrevivem ao reinício. |
+| REV-001 · Sessão anterior durante falha de remoção | `expired` com fator anterior ainda válido | `panel` para a sessão anterior revalidada. A nova continua sem acesso. |
+| REV-002 · A sai antes da escolha de C | `denied` | `panel` para C após revalidação, com B preservado. |
+| REV-002 · Outra entrada ocupa a vaga | `denied` | `choose` com duas opções atuais e nova confirmação obrigatória. |
+
+### REV-001 · Recuperação interrompida · Alta
+
+A rotina apagava todos os verificadores e sessões antes de remover o fator e inscrever o substituto. Uma exceção tratada salvava a conta nesse estado. O rollback local também não poderia desfazer uma alteração já aceita pelo Auth.
+
+1. O servidor valida senha, prova e dispositivo. Sob bloqueio de linha, consome somente o verificador informado ou registra a autorização assistida. Persiste a tentativa e o identificador aleatório da troca antes de qualquer alteração externa. Cancelar não devolve o código consumido.
+2. Uma segunda transação readquire o bloqueio, confere a tentativa, o prazo original, a conta e o estado efetivo do Auth. Se a remoção já ocorreu, não a repete. A inscrição pendente da própria troca é identificada pelo nome aleatório. Um fator verificado desconhecido interrompe a operação.
+3. Falha temporária permite retomar com a mesma prova de sessão e dispositivo dentro do prazo original de dez minutos. Depois de cancelamento, expiração ou perda do cookie, a recuperação exige nova prova com código remanescente ou assistência de outro administrador. Não se persiste QR, segredo TOTP ou código em claro.
+4. A conclusão exige TOTP e confirmação de identidade, fator e AAL2. Só então a aplicação troca o conjunto de códigos, revoga as sessões anteriores e admite o novo dispositivo. Uma sessão anterior continua sujeita à revalidação normal e pode perder acesso se o Auth já removeu o fator. A confirmação remota com resposta perdida exige novo TOTP do fator reconhecido antes de finalizar.
+
+### REV-002 · Seleção desatualizada · Média
+
+A seleção procurava uma sessão que podia já ter saído. A correção valida a opção oferecida e a autenticação do solicitante, elimina sessões expiradas e recalcula a capacidade na mesma operação serializada. Se surgir uma vaga, o servidor admite o solicitante sem revogar outra sessão. Se duas sessões continuarem ativas e a lista mudar, renova as opções e a prova da tentativa. A tela limpa a seleção anterior e pede nova confirmação. Identificadores que não fizeram parte da lista oferecida seguem recusados.
+
+### Impacto e nova revisão
+
+**Sem mudança SQL.** O estado adicional utiliza o campo cifrado existente em `admin_auth.accounts`. A migração original da história permanece pendente de autorização. Não houve alteração de políticas ou objetos remotos.
+
+Os arquivos de produto modificados são `apps/admin/src/auth.ts`, `apps/admin/src/provider.ts` e `apps/admin/app/login.tsx`. Os testes em `apps/admin/test` cobrem contrato, provedor, interface, simulador HTTP, navegador e PostgreSQL. O guia do Admin documenta o procedimento de retomada.
+
+### Evidências da regressão em 7ba2b02
+
+O [primeiro ciclo](https://github.com/MKALLENBACH/oruvi/actions/runs/52760380233) de `4d333fa` passou nos 51 testes do Admin e nas provas de PostgreSQL. Falhou no TypeScript e no build porque o tipo de resposta permitia uma fase interna. O navegador não iniciou naquele ciclo. A correção em [7ba2b02](https://github.com/MKALLENBACH/oruvi/commit/7ba2b02f4e200a6dca9f9c6fc4db0f4e1f9372f6) tornou explícitas as respostas públicas. Os [cinco jobs](https://github.com/MKALLENBACH/oruvi/actions/runs/52760793122) passaram na nova execução. A execução posterior, somente documental, fica nos [checks do PR](https://github.com/MKALLENBACH/oruvi/pull/19/checks).
+
+| Verificação | Resultado |
+|---|---|
+| [Testes e cobertura](https://github.com/MKALLENBACH/oruvi/actions/runs/52760793122/job/163300906382) | Admin 51/51, 500/562 linhas (88,97%). Configuração 25/25 (100%). Contratos Supabase 10/10 (93,79%). CI 6/6 (92,74%). Workspace e testes negativos passaram. |
+| [Integração PostgreSQL 17 descartável](https://github.com/MKALLENBACH/oruvi/actions/runs/52760793122/job/163300906596) | Após falha induzida na segunda transação, a primeira permaneceu confirmada. Outro cliente não pôde consumir o mesmo código. Um processo Node novo retomou a tentativa com o contexto sintético e concluiu a troca. Dois candidatos disputando uma vaga produziram uma admissão e uma nova seleção, preservando B. Os testes de reconstrução, RLS, isolamento, auditoria e concorrência anteriores passaram. |
+| Build e Playwright | 3/3 fluxos em Chrome. O fluxo de autenticação incluiu logout durante a seleção, indisponibilidade durante a remoção, retomada, cancelamento após QR, rejeição do código consumido e nova vinculação com outro código. Supabase Auth foi simulado em loopback. |
+| Qualidade | Instalação congelada, lint, Prettier, TypeScript, validação documental e verificação do diff passaram. Mantido o mínimo de 80% por suíte. |
+
+No Windows, duas tentativas incompletas do Vitest excederam o prazo de inicialização do processo de interface. Após carregar o jsdom localmente, o comando original `pnpm test:admin` passou nos 51 testes, sem mudar limites ou asserções. Vitest exibiu 88,96% e o resumo da CI arredondou os mesmos 500/562 para 88,97%. Também passaram localmente `pnpm typecheck`, `pnpm lint` e `pnpm format:check`. A regressão completa usou os comandos da tabela da implementação inicial no GitHub Actions.
+
+Na nova revisão independente, repetir as interrupções antes e depois de cada resposta externa, tentar reutilizar o código, retomar em novo processo e conferir a expiração original. Em três perfis, encerrar A enquanto C escolhe, repetir preenchendo a vaga com D e conferir quais sessões permanecem. Validar a reconciliação de fatores com o Auth real somente após autorização em DEV. Não houve aprovação própria, homologação, deploy ou merge.
+
+---
+
+## Histórico da implementação inicial em a04bb4b
+
+As seções a seguir registram a entrega original, com o código de aplicação de [19d2654](https://github.com/MKALLENBACH/oruvi/commit/19d26547f84872b8703b4d7d4e6f336c6b713cf1). Para os resultados mais recentes, consulte as evidências de regressão acima.
 
 ## Base e escopo
 
