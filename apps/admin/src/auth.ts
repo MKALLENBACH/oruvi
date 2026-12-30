@@ -351,11 +351,13 @@ export function makeAuth(
                 item.phase = "replace";
                 return issue(item, { step: "resume" });
               }
-              item.phase = "recover";
             }
-            if (state.factor !== user.factor) item.phase = "recover";
             item.factor = state.factor;
-            return issue(item, { step: item.phase });
+            if (state.recovery || state.factor !== user.factor) {
+              item.phase = "recover";
+              return issue(item, { step: "recover" });
+            }
+            return issue(item, { step: "totp" });
           }
           if (!attempt || attempt.phase === "choose") return expired;
           if (
