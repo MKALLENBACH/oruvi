@@ -132,6 +132,35 @@ it("CT-002-019/022 recovery, assisted rejection and cancel", async () => {
   next({ step: "panel" });
   await submit();
 });
+it("REV-001 resumes an interrupted exchange without resending a code", async () => {
+  const { next, send } = mock();
+  render(<Login />);
+  next({ step: "recover" });
+  await submit();
+  fireEvent.change(screen.getByLabelText("Código de recuperação"), {
+    target: { value: "sample" },
+  });
+  next({ step: "unavailable", retryRecovery: true });
+  await submit();
+  expect(screen.queryByLabelText("Código de recuperação")).toBeNull();
+  next({ step: "enroll", qr: "synthetic" });
+  await click("Retomar vinculação");
+  expect(send.mock.calls.at(-1)?.[0].code).toBeUndefined();
+  expect(screen.getByAltText(/QR Code/)).toBeTruthy();
+});
+it("REV-002 asks for a fresh selection when the list changes", async () => {
+  const { next } = mock();
+  render(<Login />);
+  const option = (choice: string) => ({ choice, label: choice, start: 1 });
+  next({ step: "choose", options: [option("A"), option("B")] });
+  await submit();
+  fireEvent.click(screen.getAllByRole("radio")[0]);
+  next({ step: "choose", options: [option("B"), option("D")] });
+  await submit();
+  expect(screen.getByRole("alert").textContent).toContain("sessões mudaram");
+  expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+  expect(screen.getAllByRole("radio")).toHaveLength(2);
+});
 it("CT-002-004 ignores an expired poll that finishes after explicit logout", async () => {
   const { send, navigate } = mock();
   let resolve!: (d: Decision) => void;

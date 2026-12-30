@@ -9,6 +9,7 @@ export type Identity = {
   id: string;
   email: string;
   factor?: string;
+  pending?: { id: string; name: string }[];
   assist: boolean;
 };
 export type Provider = {
@@ -16,7 +17,8 @@ export type Provider = {
     email: string,
     password: string,
   ): Promise<{ token: Token; user: Identity }>;
-  enroll(token: Token): Promise<{ factor: string; qr: string }>;
+  enroll(token: Token, name?: string): Promise<{ factor: string; qr: string }>;
+  inspect(token: Token): Promise<Identity>;
   verify(token: Token, factor: string, code: string): Promise<Token>;
   current(token: Token): Promise<Identity>;
   remove(id: string, factor: string): Promise<void>;
@@ -44,7 +46,7 @@ type Grant = {
 };
 type Session = Grant & { last: number; choice: string };
 type Attempt = Grant & {
-  phase: "enroll" | "totp" | "recover" | "choose";
+  phase: "enroll" | "totp" | "recover" | "replace" | "choose";
   factor?: string;
   ticket?: string;
   approved?: boolean;
@@ -53,6 +55,7 @@ type Attempt = Grant & {
 export type Account = {
   id?: string;
   factor?: string;
+  recovery?: { name: string; candidate?: string };
   failures: number;
   lastFailure: number;
   blockedUntil: number;
@@ -77,6 +80,7 @@ export type Decision = {
     | "codes"
     | "choose"
     | "recover"
+    | "resume"
     | "panel"
     | "signedOut"
     | "waiting"
@@ -89,6 +93,7 @@ export type Decision = {
   options?: { choice: string; label: string; start: number }[];
   assist?: boolean;
   remaining?: number;
+  retryRecovery?: boolean;
   label?: string;
 };
 export type Result = { body: Decision; cookie?: string };
@@ -158,6 +163,11 @@ export function makeAuth(
     const proof = hash("proof", handle);
     const deviceKey = hash("device", device);
     const label = meta.device + " · " + meta.browser;
+    function issue(item: Grant, body: Decision): Result {
+      const nonce = random();
+      item.proof = hash("proof", nonce);
+      return { body, cookie: key + "." + nonce };
+    }
     const response = await store.run(
       key,
       meta,
@@ -173,11 +183,6 @@ export function makeAuth(
         const removeAttempt = () => {
           state.attempts = state.attempts.filter((a) => a !== attempt);
         };
-        function issue(item: Grant, body: Decision): Result {
-          const nonce = random();
-          item.proof = hash("proof", nonce);
-          return { body, cookie: key + "." + nonce };
-        }
         async function authorize(grant: Grant) {
           const identity = await provider.current(grant.token);
           if (
@@ -277,13 +282,22 @@ export function makeAuth(
             };
           }
           if (action === "choose" && attempt?.phase === "choose") {
-            if (!attempt.options?.includes(choice)) return denied;
+            const options = attempt.options;
+            if (!options?.includes(choice)) return denied;
             await authorize(attempt);
             now = clock();
             prune(state, now, audit);
             if (!state.attempts.includes(attempt)) return expired;
+            // A logout, expiry or another replacement may have changed the list.
+            // admit uses the current locked row and rotates the attempt on refresh.
+            if (
+              state.sessions.length < 2 ||
+              state.sessions.some((s) => s.device === deviceKey)
+            )
+              return admit(attempt);
             const old = state.sessions.find((s) => s.choice === choice);
-            if (!old) return denied;
+            if (!old || state.sessions.some((s) => !options.includes(s.choice)))
+              return admit(attempt);
             state.sessions = state.sessions.filter((s) => s !== old);
             audit("replaced");
             await provider
@@ -320,6 +334,25 @@ export function makeAuth(
             state.attempts.push(item);
             if (!state.factor && !user.factor) return await enroll(item);
             state.factor ??= user.factor;
+            if (state.recovery) {
+              // Auth may have verified the candidate before the local commit failed.
+              if (user.factor && user.factor === state.recovery.candidate) {
+                item.factor = user.factor;
+                return issue(item, { step: "totp" });
+              }
+              if (
+                lookup === key &&
+                attempt &&
+                (attempt.phase === "replace" || attempt.phase === "enroll") &&
+                item.start - attempt.start < ttl
+              ) {
+                item.start = attempt.start;
+                item.factor = attempt.factor;
+                item.phase = "replace";
+                return issue(item, { step: "resume" });
+              }
+              item.phase = "recover";
+            }
             if (state.factor !== user.factor) item.phase = "recover";
             item.factor = state.factor;
             return issue(item, { step: item.phase });
@@ -341,13 +374,16 @@ export function makeAuth(
               throw new Invalid();
             now = clock();
             if (now - attempt.start >= ttl) return expired;
-            const first = attempt.phase === "enroll";
+            const first =
+              attempt.phase === "enroll" ||
+              attempt.factor === state.recovery?.candidate;
             attempt.token = token;
             attempt.start = now;
             state.failures = state.lastFailure = state.blockedUntil = 0;
             state.factor = attempt.factor;
             let codes: string[] | undefined;
             if (first) {
+              delete state.recovery;
               state.attempts = [attempt];
               state.sessions = [];
               codes = Array.from({ length: 10 }, () =>
@@ -361,6 +397,10 @@ export function makeAuth(
           }
           if (!state.factor || !state.id || attempt.phase === "enroll")
             return denied;
+          if (attempt.phase === "replace") {
+            if (action !== "recover" || code) return denied;
+            return { body: { step: "resume" } };
+          }
           if (action === "request") {
             attempt.ticket = randomBytes(12).toString("hex");
             attempt.phase = "recover";
@@ -373,21 +413,21 @@ export function makeAuth(
                 return attempt.approved === false
                   ? denied
                   : { body: { step: "waiting", ticket: attempt.ticket } };
-              if (
-                !state.codes.includes(
-                  hash("recovery", code.trim().toLowerCase()),
-                )
-              )
-                throw new Invalid();
+              const index = state.codes.indexOf(
+                hash("recovery", code.trim().toLowerCase()),
+              );
+              if (index < 0) throw new Invalid();
+              state.codes.splice(index, 1);
             }
-            state.codes = [];
-            state.sessions = [];
+            // Commit the single-use proof before any external side effect.
+            // A cancelled or timed-out attempt never restores that proof.
+            state.recovery ??= { name: "ORUVI-" + randomUUID() };
             state.attempts = [attempt];
-            attempt.approved = true;
-            attempt.phase = "recover";
+            delete attempt.approved;
+            delete attempt.ticket;
+            attempt.phase = "replace";
             audit("recovery");
-            await provider.remove(state.id, state.factor);
-            return await enroll(attempt);
+            return { body: { step: "resume" } };
           }
           return denied;
         } catch (error) {
@@ -404,6 +444,71 @@ export function makeAuth(
         }
       },
     );
+    if (action === "recover" && response.body.step === "resume") {
+      // Reacquire the same row after commit. Cancellation or another proof
+      // can supersede this request between the two transactions.
+      return store.run(key, meta, async (state, audit) => {
+        prune(state, clock(), audit);
+        const attempt = state.attempts.find(
+          (a) =>
+            a.phase === "replace" &&
+            a.proof === proof &&
+            a.device === deviceKey,
+        );
+        const recovery = state.recovery;
+        if (!attempt || !recovery || !state.id || !state.factor) return expired;
+        if (state.blockedUntil > clock()) return denied;
+        const timedOut = () => clock() - attempt.start >= ttl;
+        try {
+          const actual = await provider.inspect(attempt.token);
+          if (actual.id !== state.id || accountKey(actual.email) !== key)
+            throw new Invalid();
+          if (timedOut()) return expired;
+          if (
+            actual.factor &&
+            actual.factor === recovery.candidate &&
+            actual.factor !== attempt.factor
+          ) {
+            attempt.factor = actual.factor;
+            attempt.phase = "totp";
+            return { body: { step: "totp" } };
+          }
+          if (actual.factor) {
+            if (
+              actual.factor !== state.factor &&
+              actual.factor !== recovery.candidate
+            )
+              throw new Invalid();
+            await provider.remove(state.id, actual.factor);
+          }
+          // A lost enrollment response can leave an unverified factor.
+          // Never remove an unrelated factor or persist its QR/secret.
+          for (const pending of actual.pending ?? []) {
+            if (pending.name !== recovery.name) continue;
+            if (timedOut()) return expired;
+            await provider.remove(state.id, pending.id);
+          }
+          if (timedOut()) return expired;
+          const { factor, qr } = await provider.enroll(
+            attempt.token,
+            recovery.name,
+          );
+          recovery.candidate = factor;
+          if (timedOut()) return expired;
+          attempt.factor = factor;
+          attempt.phase = "enroll";
+          return issue(attempt, { step: "enroll", qr });
+        } catch (error) {
+          if (error instanceof Invalid || timedOut()) {
+            state.attempts = state.attempts.filter((a) => a !== attempt);
+            audit("expired");
+            return expired;
+          }
+          audit("unavailable");
+          return { body: { step: "unavailable", retryRecovery: true } };
+        }
+      });
+    }
     // Never hold two account locks at once. A ticket is bound to a password-verified attempt.
     if (response.body.step === "approved") {
       return store.run(accountKey(email), meta, async (target, audit) => {

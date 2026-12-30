@@ -5,6 +5,7 @@ const factor = z.object({
   id: z.uuid(),
   status: z.string(),
   factor_type: z.string(),
+  friendly_name: z.string().nullish(),
 });
 const user = z.object({
   id: z.uuid(),
@@ -30,6 +31,11 @@ function identity(input: unknown): Identity {
     email: u.email,
     assist: u.app_metadata.oruvi_recovery === true,
     factor: verified[0]?.id,
+    pending: u.factors?.flatMap((f) =>
+      f.factor_type === "totp" && f.status === "unverified" && f.friendly_name
+        ? [{ id: f.id, name: f.friendly_name }]
+        : [],
+    ),
   };
 }
 
@@ -86,7 +92,10 @@ export function supabase(
       });
       return { token: tokens(payload), user: identity(payload.user) };
     },
-    async enroll(token) {
+    async inspect(token) {
+      return identity(await call("user", undefined, token.access));
+    },
+    async enroll(token, name) {
       const enrolled = z
         .object({
           id: z.uuid(),
@@ -95,7 +104,7 @@ export function supabase(
         .parse(
           await call(
             "factors",
-            { factor_type: "totp", issuer: "ORUVI Admin" },
+            { factor_type: "totp", issuer: "ORUVI Admin", friendly_name: name },
             token.access,
           ),
         );

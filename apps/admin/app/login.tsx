@@ -27,6 +27,10 @@ const titles = {
     "Recupere o acesso",
     "Use um código de recuperação para vincular um novo autenticador.",
   ],
+  resume: [
+    "Retome a vinculação",
+    "Continue neste dispositivo sem repetir o código de recuperação. Se cancelar ou a tentativa expirar, use outro código ou solicite verificação assistida.",
+  ],
   waiting: [
     "Verificação assistida",
     "Apresente a referência abaixo a outro administrador autorizado pelo canal interno. Ele deverá validar sua identidade.",
@@ -86,6 +90,10 @@ export function Login() {
       return;
     }
     if (body.step === "unavailable") {
+      if (body.retryRecovery) {
+        setData(undefined);
+        move("resume");
+      }
       warn(offline);
       return;
     }
@@ -108,6 +116,10 @@ export function Login() {
     if (body.step in titles) {
       setData(body);
       move(body.step as Screen);
+      if (screen === "choose" && body.step === "choose") {
+        warn("As sessões mudaram. Confira as opções e escolha novamente.");
+        heading.current?.focus();
+      }
     }
   }
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -129,7 +141,11 @@ export function Login() {
       });
     else if (screen === "choose")
       void run({ action: "choose", choice: values.choice });
-    else if (screen === "recover" || screen === "waiting")
+    else if (
+      screen === "recover" ||
+      screen === "waiting" ||
+      screen === "resume"
+    )
       void run({ action: "recover", code: values.code });
     else void run({ action: "verify", code: values.code });
   }
@@ -143,7 +159,16 @@ export function Login() {
         {titles[screen][0]}
       </h1>
       <p className="subtitle">{titles[screen][1]}</p>
-      <form key={screen} onSubmit={submit} method="post" aria-busy={busy}>
+      <form
+        key={
+          screen === "choose"
+            ? data?.options?.map((o) => o.choice).join()
+            : screen
+        }
+        onSubmit={submit}
+        method="post"
+        aria-busy={busy}
+      >
         {login && (
           <>
             <label htmlFor="email">E-mail</label>
@@ -247,11 +272,13 @@ export function Login() {
                   ? "Entrar"
                   : screen === "choose"
                     ? "Desconectar e entrar"
-                    : screen === "codes"
-                      ? "Guardei os códigos"
-                      : screen === "waiting"
-                        ? "Consultar verificação"
-                        : "Continuar"}
+                    : screen === "resume"
+                      ? "Retomar vinculação"
+                      : screen === "codes"
+                        ? "Guardei os códigos"
+                        : screen === "waiting"
+                          ? "Consultar verificação"
+                          : "Continuar"}
                 <ArrowRight />
               </>
             )}

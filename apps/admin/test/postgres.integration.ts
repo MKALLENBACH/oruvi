@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import postgres from "postgres";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { database } from "../src/store.ts";
 import {
   makeAuth,
   Invalid,
   type Provider,
+  type Store,
   type Context,
   type Input,
 } from "../src/auth.ts";
@@ -32,6 +35,9 @@ const provider: Provider = {
     return { user, token };
   },
   async current() {
+    return user;
+  },
+  async inspect() {
     return user;
   },
   async enroll() {
@@ -61,7 +67,16 @@ function client() {
 }
 const login = { action: "login", email: user.email, password: "valid" },
   verify = { action: "verify", code: "123456" };
-try {
+async function resumeInNewProcess() {
+  const { id, ctx } = JSON.parse(readFileSync(0, "utf8"));
+  user.id = id;
+  const result = await dispatch({ action: "recover" }, ctx);
+  assert.equal(result.body.step, "enroll");
+  ctx.cookie = result.cookie;
+  const confirmed = await dispatch(verify, ctx);
+  assert.equal(confirmed.body.codes?.length, 10);
+}
+async function contracts() {
   const first = client();
   assert.equal((await first(login)).step, "enroll");
   const { codes } = await first(verify);
@@ -86,6 +101,27 @@ try {
   console.log(
     "CT-002-022 OK, concurrent replacement leaves two active devices",
   );
+  const active = accesses.findIndex((r) => r.step === "panel");
+  await [first, ...devices][active]({ action: "logoutAll" });
+  const [leaving, survivor, c, d] = [client(), client(), client(), client()];
+  const choices: string[] = [];
+  for (const device of [leaving, survivor, c, d]) {
+    await device(login);
+    const result = await device(verify);
+    if (result.step === "choose") choices.push(result.options![0].choice);
+  }
+  assert.equal(choices.length, 2);
+  assert.equal(choices[0], choices[1]);
+  await leaving({ action: "logout" });
+  const race = await Promise.all(
+    [c, d].map((call) => call({ action: "choose", choice: choices[0] })),
+  );
+  assert.deepEqual(race.map((r) => r.step).sort(), ["choose", "panel"]);
+  assert.equal((await survivor({ action: "check" })).step, "panel");
+  assert.equal(race.find((r) => r.step === "choose")!.options!.length, 2);
+  console.log(
+    "REV-002 OK, one vacancy, one admission, refreshed choices and survivor preserved",
+  );
   const a = client(),
     b = client();
   await a(login);
@@ -95,11 +131,51 @@ try {
   );
   assert.equal(used.filter((r) => r.step === "enroll").length, 1);
   console.log("CT-002-019 OK, only one concurrent recovery succeeded");
+  const winner = used[0].step === "enroll" ? a : b;
+  await winner({ action: "cancel" });
+  // Fail the second transaction after Auth enrollment but before local commit.
+  const broken: Store = {
+    run(account, meta, fn) {
+      return store.run(account, meta, async (state, audit) => {
+        const result = await fn(state, audit);
+        if (result.body.step === "enroll")
+          throw new Error("simulated interruption");
+        return result;
+      });
+    },
+  };
+  const ctx: Context = {
+    device: randomUUID(),
+    meta: { ip: null, device: "Tablet", browser: "Chrome" },
+  };
+  const pending = await dispatch(login, ctx);
+  ctx.cookie = pending.cookie;
+  const recovery = { action: "recover", code: codes![1] };
+  await assert.rejects(
+    makeAuth(broken, provider, key)(recovery, ctx),
+    /simulated interruption/,
+  );
+  const replay = client();
+  await replay(login);
+  assert.equal((await replay(recovery)).step, "denied");
+  const restarted = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", process.argv[1], "resume"],
+    { input: JSON.stringify({ id: user.id, ctx }), timeout: 60000 },
+  );
+  assert.equal(restarted.status, 0, "Recovery failed in a fresh process");
+  console.log(
+    "REV-001 OK, committed consumption survived rollback and recovery resumed in a new Node process",
+  );
   await Promise.all(
     Array.from({ length: 5 }, () => client()({ ...login, password: "bad" })),
   );
   assert.equal((await client()(login)).step, "denied");
   console.log("CT-002-023 OK, no missed increments");
+}
+try {
+  if (process.argv[2] === "resume") await resumeInNewProcess();
+  else await contracts();
 } finally {
   await sql.end();
 }

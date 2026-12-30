@@ -115,6 +115,7 @@ test("CT-002-001/004/019/022 · enrollment, codes once, device selection, back a
   );
   await confirm(page);
   await expect(page.locator(".codes li")).toHaveCount(10);
+  const codes = await page.locator(".codes li").allTextContents();
   await page.reload();
   await expect(page.locator(".codes")).toHaveCount(0);
   await page.goto("/painel");
@@ -162,10 +163,44 @@ test("CT-002-001/004/019/022 · enrollment, codes once, device selection, back a
   await expect(third).toHaveURL(/painel$/);
   await page.reload();
   await expect(page).toHaveURL(/status=expired/);
+  await test.step("REV-002 use a newly vacant slot without evicting the other browser", async () => {
+    await login(page);
+    await confirm(page);
+    await page.getByRole("radio").last().check();
+    await third.getByText("Sair deste dispositivo").click();
+    await expect(third).toHaveURL(/\/$/);
+    await page.getByText("Desconectar e entrar").click();
+    await expect(page).toHaveURL(/painel$/);
+    await other.reload();
+    await expect(other.getByText("Painel administrativo")).toBeVisible();
+  });
   await other.getByText("Sair de todos os dispositivos").click();
   await expect(other).toHaveURL(/\/$/);
-  await third.reload();
-  await expect(third).toHaveURL(/status=expired/);
+  await page.reload();
+  await expect(page).toHaveURL(/status=expired/);
   await third.close();
   await other.close();
+  await test.step("REV-001 retry after outage, cancel and use a different code", async () => {
+    const useCode = async (index: number) => {
+      await page.locator("#code").fill(codes[index]);
+      await page.getByRole("button", { name: "Continuar" }).click();
+    };
+    await login(page);
+    await page.getByText("Perdi o autenticador").click();
+    await useCode(0);
+    await page.getByText("Retomar vinculação").click();
+    await expect(page.getByAltText(/QR Code/)).toBeVisible();
+    await page.getByText("Cancelar").click();
+    await login(page);
+    await useCode(0);
+    await expect(page.locator("form").getByRole("alert")).toContainText(
+      "inválido",
+    );
+    await useCode(1);
+    await expect(page.getByAltText(/QR Code/)).toBeVisible();
+    await confirm(page);
+    await expect(page.locator(".codes li")).toHaveCount(10);
+    await page.getByText("Guardei os códigos").click();
+    await expect(page).toHaveURL(/painel$/);
+  });
 });

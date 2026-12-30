@@ -42,7 +42,7 @@ function setup(enrolled = true) {
     factor: who === email ? factor : "assistant",
     assist: who === helper,
   });
-  const provider: Provider & { inspect: Provider["current"] } = {
+  const provider: Provider = {
     async login(who, password) {
       if (![email, helper].includes(who) || password !== "correct")
         throw new Invalid();
@@ -108,6 +108,120 @@ function setup(enrolled = true) {
   };
 }
 describe("server contract", () => {
+  it("REV-001 reconciles lost removal and enrollment responses without deleting unrelated factors", async () => {
+    const app = setup(false),
+      a = app.client(),
+      b = app.client();
+    const { codes } = await a.signIn();
+    await b.call(login);
+    const remove = app.provider.remove;
+    const cancel = vi
+      .spyOn(app.provider, "remove")
+      .mockImplementationOnce(async (...args) => {
+        await remove(...args);
+        throw new Error("lost reply");
+      });
+    const enroll = vi
+      .spyOn(app.provider, "enroll")
+      .mockRejectedValueOnce(new Error("lost QR"));
+    const resume = { action: "recover" };
+    expect(await b.call({ ...resume, code: codes![0] })).toMatchObject({
+      step: "unavailable",
+      retryRecovery: true,
+    });
+    app.restart();
+    expect((await b.call(resume)).step).toBe("unavailable");
+    expect(cancel).toHaveBeenCalledTimes(1);
+    const name = enroll.mock.calls[0][1]!;
+    expect(name).toMatch(/^ORUVI-/);
+    const inspect = app.provider.inspect;
+    const orphan = randomUUID();
+    vi.spyOn(app.provider, "inspect").mockImplementationOnce(async (token) => ({
+      ...(await inspect(token)),
+      pending: [
+        { id: orphan, name },
+        { id: randomUUID(), name: "unrelated" },
+      ],
+    }));
+    app.restart();
+    expect((await b.call(login)).step).toBe("resume");
+    expect((await b.call(resume)).step).toBe("enroll");
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(cancel).toHaveBeenLastCalledWith("A", orphan);
+    expect(app.state().codes).toHaveLength(9);
+    expect((await b.call(verify)).codes).toHaveLength(10);
+  });
+  it("REV-001 requires a fresh TOTP after remote verification succeeded but its response was lost", async () => {
+    const app = setup(false),
+      a = app.client(),
+      b = app.client();
+    const { codes } = await a.signIn();
+    await b.call(login);
+    await b.call({ action: "recover", code: codes![0] });
+    const confirm = app.provider.verify;
+    vi.spyOn(app.provider, "verify").mockImplementationOnce(async (...args) => {
+      await confirm(...args);
+      throw new Error("lost confirmation");
+    });
+    expect((await b.call(verify)).step).toBe("unavailable");
+    app.restart();
+    expect((await b.call(check)).step).toBe("expired");
+    expect((await b.call(login)).step).toBe("totp");
+    expect((await b.call({ ...verify, code: "000000" })).step).toBe("denied");
+    expect((await b.call(verify)).codes).toHaveLength(10);
+    expect((await a.call(check)).step).toBe("expired");
+  });
+  it("REV-001 preserves the deadline across retries and fails closed on unknown factors", async () => {
+    const app = setup(false),
+      a = app.client(),
+      b = app.client();
+    const { codes } = await a.signIn();
+    const remove = vi.spyOn(app.provider, "remove");
+    const inspect = app.provider.inspect;
+    const read = vi
+      .spyOn(app.provider, "inspect")
+      .mockImplementationOnce(async (token) => ({
+        ...(await inspect(token)),
+        factor: randomUUID(),
+      }));
+    await b.call(login);
+    expect((await b.call({ action: "recover", code: codes![0] })).step).toBe(
+      "expired",
+    );
+    expect(remove).not.toHaveBeenCalled();
+    await b.call(login);
+    read.mockRejectedValueOnce(new Error("offline"));
+    expect((await b.call({ action: "recover", code: codes![1] })).step).toBe(
+      "unavailable",
+    );
+    app.advance(10 * minute - 1);
+    expect((await b.call(login)).step).toBe("resume");
+    read.mockImplementationOnce(async (token) => {
+      app.advance(1);
+      return inspect(token);
+    });
+    expect((await b.call({ action: "recover" })).step).toBe("expired");
+    expect(remove).not.toHaveBeenCalled();
+    expect((await b.call(login)).step).toBe("recover");
+    expect((await b.call({ action: "recover" })).step).toBe("denied");
+  });
+  it("REV-002 revalidates before using a free slot and preserves the survivor", async () => {
+    const app = setup(),
+      a = app.client(),
+      b = app.client(),
+      c = app.client();
+    await a.signIn();
+    await b.signIn();
+    const { options } = await c.signIn();
+    await a.call({ action: "logout" });
+    const revoke = vi.spyOn(app.provider, "revoke");
+    vi.spyOn(app.provider, "current").mockRejectedValueOnce(new Invalid());
+    const choose = { action: "choose", choice: options![1].choice };
+    expect((await c.call(choose)).step).toBe("denied");
+    expect((await c.call(choose)).step).toBe("panel");
+    expect(revoke).not.toHaveBeenCalled();
+    expect((await b.call(check)).step).toBe("panel");
+  });
   it.each(["cancel", "remove", "enroll", "expire", "restart"])(
     "REV-001 preserves unused recovery codes after %s",
     async (interruption) => {

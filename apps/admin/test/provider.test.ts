@@ -121,6 +121,35 @@ it("CT-002-002/005/006 never trusts user metadata, a revoked bearer or AAL1", as
     supabase("https://example.invalid", "test", undefined).remove(id, factor),
   ).rejects.toThrow("unavailable");
 });
+it("REV-001 identifies only pending TOTP enrollments by their operation name", async () => {
+  const { auth, send, reply } = fixture();
+  reply(payload);
+  const { token } = await auth.login(email, "x");
+  const id = randomUUID(),
+    name = "ORUVI-" + randomUUID();
+  reply({
+    ...user,
+    factors: [
+      ...user.factors,
+      { id, friendly_name: name, status: "unverified", factor_type: "totp" },
+      {
+        id: randomUUID(),
+        friendly_name: "another",
+        status: "unverified",
+        factor_type: "phone",
+      },
+    ],
+  });
+  expect(await auth.inspect(token)).toMatchObject({
+    factor,
+    pending: [{ id, name }],
+  });
+  reply({ id, totp: { qr_code: "<svg/>" } });
+  await auth.enroll(token, name);
+  expect(JSON.parse(String(send.mock.calls[2][1]?.body))).toMatchObject({
+    friendly_name: name,
+  });
+});
 it("CT-002-005/019 rejects expired challenges and failed token renewal", async () => {
   const { auth, send, reply } = fixture();
   reply(payload);
