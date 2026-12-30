@@ -16,7 +16,7 @@ def integration():
             with connect("first_db") as db:
                 migrate_and_seed(db, SUPABASE / "migrations")
                 password = secrets.token_hex(32)
-                db.execute(sql.SQL("create role admin_test login password {} in role oruvi_admin_auth")
+                db.execute(sql.SQL("create role admin_test login noinherit password {} in role oruvi_admin_auth")
                            .format(sql.Literal(password)))
                 for role in ("anon", "authenticated", "admin_test"):
                     require(not db.execute("select has_table_privilege(%s,'admin_auth.audit','SELECT')",

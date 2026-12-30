@@ -1,4 +1,7 @@
+import { fileURLToPath, URL } from "node:url";
+
 export default {
+  outputFileTracingRoot: fileURLToPath(new URL("../../", import.meta.url)),
   devIndicators: false,
   poweredByHeader: false,
   transpilePackages: ["@oruvi/config"],
@@ -9,6 +12,7 @@ export default {
         source: "/:path*",
         headers: [
           { key: "Cache-Control", value: "private, no-store, max-age=0" },
+          { key: "Netlify-CDN-Cache-Control", value: "no-store" },
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           {

@@ -76,7 +76,45 @@ async function resumeInNewProcess() {
   const confirmed = await dispatch(verify, ctx);
   assert.equal(confirmed.body.codes?.length, 10);
 }
+async function isolation() {
+  const single = postgres(url, { max: 1, prepare: false });
+  const storage = database(single, Buffer.from(key, "hex"));
+  const account = "a".repeat(64);
+  const meta = { ip: null, device: "Tablet", browser: "Chrome" };
+  async function checkRole() {
+    const [row] = await single`select current_user = session_user as restored,
+      has_schema_privilege(current_user,'admin_auth','usage') as privileged`;
+    assert.equal(row.restored, true);
+    assert.equal(row.privileged, false);
+  }
+  try {
+    await checkRole();
+    await storage.run(account, meta, async (state) => {
+      state.failures = 2;
+      return { body: { step: "denied" } };
+    });
+    await checkRole();
+    await assert.rejects(
+      storage.run(account, meta, async (state) => {
+        state.failures = 3;
+        throw new Error("abort transaction");
+      }),
+      /abort transaction/,
+    );
+    await checkRole();
+    await storage.run(account, meta, async (state) => {
+      assert.equal(state.failures, 2);
+      return { body: { step: "denied" } };
+    });
+    console.log(
+      "PostgreSQL OK, SET LOCAL role isolated after commit and rollback",
+    );
+  } finally {
+    await single.end();
+  }
+}
 async function contracts() {
+  await isolation();
   const first = client();
   assert.equal((await first(login)).step, "enroll");
   const { codes } = await first(verify);

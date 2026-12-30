@@ -3,6 +3,13 @@ import { z } from "zod";
 import { handle, newDevice, cookieNames } from "../../../src/server";
 import { absolute } from "../../../src/auth";
 
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+const headers = {
+  "Cache-Control": "private, no-store",
+  "Netlify-CDN-Cache-Control": "no-store",
+};
+
 const schema = z
   .object({
     action: z.enum([
@@ -30,10 +37,11 @@ const schema = z
   })
   .strict();
 export async function POST(request: NextRequest) {
-  const denied = () => NextResponse.json({ step: "denied" }, { status: 403 });
+  const denied = () =>
+    NextResponse.json({ step: "denied" }, { status: 403, headers });
   const origin = process.env.ADMIN_ORIGIN;
   if (!origin)
-    return NextResponse.json({ step: "unavailable" }, { status: 503 });
+    return NextResponse.json({ step: "unavailable" }, { status: 503, headers });
   if (
     request.headers.get("origin") !== origin ||
     request.headers.get("content-type") !== "application/json"
@@ -57,7 +65,7 @@ export async function POST(request: NextRequest) {
   );
   const response = NextResponse.json(result.body, {
     status: result.body.step === "unavailable" ? 503 : 200,
-    headers: { "Cache-Control": "private, no-store" },
+    headers,
   });
   const options = {
     httpOnly: true,

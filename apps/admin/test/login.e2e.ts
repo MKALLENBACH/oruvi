@@ -81,6 +81,7 @@ test("CT-002-002/003/006 · equivalent failures, direct route and retry", async 
 }) => {
   const direct = await request.get("/painel", { maxRedirects: 0 });
   expect([307, 308]).toContain(direct.status());
+  expect(direct.headers()["cache-control"]).toContain("no-store");
   expect(await direct.text()).not.toContain("Painel administrativo");
   await page.goto("/painel");
   await expect(page).toHaveURL(/\/$/);
@@ -118,7 +119,9 @@ test("CT-002-001/004/019/022 · enrollment, codes once, device selection, back a
   const codes = await page.locator(".codes li").allTextContents();
   await page.reload();
   await expect(page.locator(".codes")).toHaveCount(0);
-  await page.goto("/painel");
+  const panel = await page.goto("/painel");
+  expect(panel?.headers()["cache-control"]).toContain("no-store");
+  expect(panel?.headers()["netlify-cdn-cache-control"]).toBe("no-store");
   await expect(
     page.getByRole("heading", { name: "Painel administrativo" }),
   ).toBeVisible();

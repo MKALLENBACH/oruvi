@@ -21,6 +21,7 @@ const jobs = {
     "pnpm test:supabase:rebuild",
     "pnpm build:admin",
     "pnpm test:admin:integration",
+    "pnpm test:admin:netlify",
   ],
 };
 const coverageDirs = {

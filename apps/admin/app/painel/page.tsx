@@ -4,6 +4,7 @@ import { cookieNames, handle } from "../../src/server";
 import { Panel } from "../panel";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 export default async function Page() {
   const jar = await cookies(),
     names = cookieNames(),

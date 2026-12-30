@@ -61,6 +61,7 @@ test("CT-001-007 triggers on draft updates and independent pushes", () => {
     "pnpm test:supabase:rebuild",
     "pnpm build:admin",
     "pnpm test:admin:integration",
+    "pnpm test:admin:netlify",
   ]);
 });
 

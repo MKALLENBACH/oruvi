@@ -174,6 +174,8 @@ it("CT-002-024 strips untrusted IP, limits agent and uses secure host cookies", 
     browser: "Chrome",
   });
   vi.stubEnv("ADMIN_TRUST_PROXY", "1");
+  expect(metadata(headers).ip).toBeNull();
+  vi.stubEnv("APP_ENV", "local");
   expect(metadata(headers).ip).toBe("192.0.2.1");
   expect(cookieNames().auth).toBe("__Host-oruvi");
   expect(newDevice()).toMatch(/^[a-f0-9]{48}$/);
