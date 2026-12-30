@@ -42,7 +42,7 @@ function setup(enrolled = true) {
     factor: who === email ? factor : "assistant",
     assist: who === helper,
   });
-  const provider: Provider = {
+  const provider: Provider & { inspect: Provider["current"] } = {
     async login(who, password) {
       if (![email, helper].includes(who) || password !== "correct")
         throw new Invalid();
@@ -63,12 +63,16 @@ function setup(enrolled = true) {
       token.expires = time + minute;
       return person(token.access);
     },
+    async inspect(token) {
+      return person(token.access);
+    },
     async remove() {
       factor = undefined;
     },
     async revoke() {},
   };
-  const auth = makeAuth(store, provider, "test-only", () => time);
+  const start = () => makeAuth(store, provider, "test-only", () => time);
+  let auth = start();
   function client() {
     const ctx: Context = {
       device: randomUUID(),
@@ -92,6 +96,11 @@ function setup(enrolled = true) {
     provider,
     client,
     events,
+    restart() {
+      for (const [key, value] of accounts)
+        accounts.set(key, JSON.parse(JSON.stringify(value)));
+      auth = start();
+    },
     advance: (ms: number) => {
       time += ms;
     },
@@ -99,6 +108,111 @@ function setup(enrolled = true) {
   };
 }
 describe("server contract", () => {
+  it.each(["cancel", "remove", "enroll", "expire", "restart"])(
+    "REV-001 preserves unused recovery codes after %s",
+    async (interruption) => {
+      const app = setup(false);
+      const a = app.client(),
+        b = app.client();
+      const { codes } = await a.signIn();
+      await b.call(login);
+      const outage = interruption === "remove" || interruption === "enroll";
+      if (outage)
+        vi.spyOn(app.provider, interruption).mockRejectedValueOnce(
+          new Error("offline"),
+        );
+      const first = await b.call({ action: "recover", code: codes![0] });
+      expect(first.step).toBe(outage ? "unavailable" : "enroll");
+      const probe = app.client();
+      Object.assign(probe.ctx, b.ctx);
+      expect((await probe.call(check)).step).toBe("expired");
+      if (interruption === "cancel")
+        expect((await b.call({ action: "cancel" })).step).toBe("signedOut");
+      if (interruption === "expire") {
+        app.advance(10 * minute);
+        expect((await b.call(verify)).step).toBe("expired");
+      }
+      if (interruption === "restart") app.restart();
+      const next = app.client();
+      await next.call(login);
+      expect(
+        (await next.call({ action: "recover", code: codes![0] })).step,
+      ).toBe("denied");
+      expect(
+        (await next.call({ action: "recover", code: codes![1] })).step,
+      ).toBe("enroll");
+      expect(app.state().codes).toHaveLength(8);
+      expect(app.state().sessions).toHaveLength(1);
+      expect((await next.call(verify)).codes).toHaveLength(10);
+      expect((await a.call(check)).step).toBe("expired");
+      const old = app.client();
+      await old.call(login);
+      expect(
+        (await old.call({ action: "recover", code: codes![2] })).step,
+      ).toBe("denied");
+    },
+  );
+  it("REV-001 retains the old session when removal fails and resumes after restart", async () => {
+    const app = setup(false),
+      a = app.client(),
+      b = app.client();
+    const { codes } = await a.signIn();
+    await b.call(login);
+    vi.spyOn(app.provider, "remove").mockRejectedValueOnce(
+      new Error("offline"),
+    );
+    const use = { action: "recover", code: codes![0] };
+    expect((await b.call(use)).step).toBe("unavailable");
+    app.restart();
+    expect((await a.call(check)).step).toBe("panel");
+    expect((await b.call(use)).step).toBe("denied");
+    expect((await b.call({ action: "recover" })).step).toBe("enroll");
+    expect((await b.call(verify)).codes).toHaveLength(10);
+  });
+  it.each([false, true])(
+    "REV-002 recalculates capacity when a selected session has left, full=%s",
+    async (full) => {
+      const app = setup(),
+        a = app.client(),
+        b = app.client(),
+        c = app.client();
+      await a.signIn();
+      await b.signIn();
+      const choices = (await c.signIn()).options!;
+      await a.call({ action: "logout" });
+      const d = app.client();
+      if (full) await d.signIn();
+      const result = await c.call({
+        action: "choose",
+        choice: choices[0].choice,
+      });
+      expect(result.step).toBe(full ? "choose" : "panel");
+      if (full) {
+        expect(result.options).toHaveLength(2);
+        expect(result.options!.map((o) => o.choice)).not.toContain(
+          choices[0].choice,
+        );
+        expect(Object.keys(result.options![1]).sort()).toEqual([
+          "choice",
+          "label",
+          "start",
+        ]);
+        expect((await d.call(check)).step).toBe("panel");
+        expect(
+          (
+            await c.call({
+              action: "choose",
+              choice: result.options![1].choice,
+            })
+          ).step,
+        ).toBe("panel");
+        expect((await d.call(check)).step).toBe("expired");
+      }
+      expect((await b.call(check)).step).toBe("panel");
+      expect((await c.call(check)).step).toBe("panel");
+      expect(app.state().sessions).toHaveLength(2);
+    },
+  );
   it("CT-002-001/003/019 gates enrollment, omission, invalid and expired codes", async () => {
     const app = setup(false);
     const { call } = app.client();
