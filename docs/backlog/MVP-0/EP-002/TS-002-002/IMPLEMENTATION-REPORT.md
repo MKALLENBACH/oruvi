@@ -6,6 +6,32 @@
 
 Código em [c59fed6](https://github.com/MKALLENBACH/oruvi/commit/c59fed6a120d5ed4266a2326795f97305ca93b52), com correções e verificações adicionais em [8e3c00b](https://github.com/MKALLENBACH/oruvi/commit/8e3c00bb798c6c8a559a40f496f7c08fdd812094).
 
+## Correções da revisão independente
+
+Base revisada [d1bc4a0](https://github.com/MKALLENBACH/oruvi/commit/d1bc4a074b80bf095805088dd88436c2f9bb5c4d). Correções e testes no commit [6b46d3e](https://github.com/MKALLENBACH/oruvi/commit/6b46d3e7bbbbe1a2e48152b4c0646744ba5361e2). O `REVIEW.md` foi preservado. Os resultados abaixo são evidências de desenvolvimento para nova revisão.
+
+### REV-001 · Alta · Último Super Admin
+
+**RED.** Em `pnpm test:admin:integration` no PostgreSQL 17 descartável, o ensaio atribuiu um segundo vínculo e excluiu a identidade correspondente do Auth sintético. A remoção do único titular elegível retornou verdadeiro. A asserção falhou com `REV-001: missing Auth identity counted as the last administrator`. O controle anterior consultava somente as pessoas e os vínculos locais.
+
+**Correção.** A migração proposta da #15 passou a consultar as tabelas gerenciadas do Auth em função privada, sem conceder acesso direto à aplicação. Bootstrap explícito, atribuição e reativação validam a identidade, confirmação de e-mail, presença de senha, tipo de conta, banimento, exclusão e o booleano administrativo em metadados do servidor. A prova e as permissões deixam de aceitar identidade inválida. A primeira vinculação por QR permanece possível. Para contar como contingência operacional também são obrigatórios pessoa e vínculo ativos e exatamente um TOTP verificado. A mutação, a verificação final e a auditoria continuam na mesma transação, sob a linha de controle.
+
+**GREEN.** O mesmo ensaio passou. O teste recusou bootstrap e atribuição inelegíveis e protegeu o titular contra remoção, desativação, suspensão e troca de perfil. Cobriu também metadados editáveis ou malformados, ausência de TOTP, fator não verificado, tipo incorreto e dois TOTP verificados. As negativas não gravaram alterações bem-sucedidas. Com dois titulares elegíveis e duas remoções simultâneas, uma operação passou e outra foi recusada. Restou um titular ativo.
+
+### REV-002 · Média · Admissão sem autorização
+
+**RED.** Antes da correção, os dez testes selecionados falharam. Sem vínculo, o login avançava para TOTP ou inscrição. Após revogação, a verificação podia emitir `panel` ou `codes` e a escolha podia substituir um dispositivo. A API respondia 200 em negativas dessas etapas. Faltava a ação de saída após uma atualização negada.
+
+```sh
+pnpm --filter @oruvi/admin exec vitest run test/access.test.ts test/auth.test.ts test/ui.test.tsx -t 'TS-002-002 REV-002|handles a denied'
+```
+
+**Correção.** O servidor confere o vínculo após a senha e revalida a autorização depois do Auth, antes de admitir ou substituir o dispositivo. A consulta final compartilha o bloqueio da linha de controle até o fim da transação. A negativa descarta a tentativa, solicita revogação local do token dessa entrada e registra a recusa. O login sem vínculo não fornece desafio, sessão nem códigos. As negativas de `login`, `verify` e `choose` retornam 403. As páginas e a atualização recusada oferecem saída individual e global, sem dados do painel. As sessões existentes sobrevivem a mudanças de perfil e continuam sujeitas à revalidação.
+
+**GREEN.** O mesmo comando passou em 10/10 casos. O ensaio HTTP e Chrome verificou contas sem vínculo, desativadas e suspensas, negativa durante MFA, duas sessões preservadas após troca de perfil e logout na tela de negativa. Restaurar o vínculo depois da saída não reabriu a sessão. O fluxo de desligamento e a regressão da #14 continuam cobertos.
+
+**Arquivos.** [SQL pendente](../../../../../supabase/migrations/20261231155104_role_access.sql), [contrato do Auth no banco descartável](../../../../../scripts/test_supabase.py), [provas SQL e auditoria](../../../../../scripts/test_access.py), `apps/admin/src/{auth,access}.ts`, rota de autenticação, painel e telas da prova, testes de autenticação, API, SSR, interface e navegador, [procedimento operacional](../../../../../apps/admin/README.md#elegibilidade-e-contingência) e este relatório.
+
 ## Escopo e decisões
 
 | Decisões | Implementação e limites |
@@ -58,7 +84,7 @@ A página foi servida pelo Next.js. A operação percorreu a API HTTP. O banco u
 
 Windows com Node.js 24.24.0, pnpm 10.28.2, Python 3.12.16, PostgreSQL 17.12, Chrome 159, Next.js 16.5.3, Vitest 4.1.7, Playwright 1.66.1 e Supabase CLI 2.122.1 para criar o arquivo. O simulador HTTP do Auth ficou restrito ao loopback. As verificações de sessão e TOTP não utilizaram contas ou dispositivos reais.
 
-O [Actions em 8e3c00b](https://github.com/MKALLENBACH/oruvi/actions/runs/52998178383) passou nos cinco jobs. A [suíte de testes](https://github.com/MKALLENBACH/oruvi/actions/runs/52998178383/job/164097619117) registra os contadores de linhas e a [reconstrução](https://github.com/MKALLENBACH/oruvi/actions/runs/52998178383/job/164097619133) registra as provas de banco, navegador e OpenNext. O último commit de relatório dispara nova execução nos [checks do PR](https://github.com/MKALLENBACH/oruvi/pull/22/checks).
+O [Actions em 6b46d3e](https://github.com/MKALLENBACH/oruvi/actions/runs/53044401112) passou nos cinco jobs. A [suíte de testes](https://github.com/MKALLENBACH/oruvi/actions/runs/53044401112/job/164251538864) registra os contadores de linhas e a [reconstrução](https://github.com/MKALLENBACH/oruvi/actions/runs/53044401112/job/164251538795) registra as provas de banco, navegador e OpenNext. A tabela usa os resultados do executor Linux da CI. A publicação deste relatório dispara nova execução nos [checks do PR](https://github.com/MKALLENBACH/oruvi/pull/22/checks).
 
 | Comando na raiz | Resultado verificado |
 |---|---|
@@ -66,17 +92,18 @@ O [Actions em 8e3c00b](https://github.com/MKALLENBACH/oruvi/actions/runs/5299817
 | `pnpm test:config` | 25/25, 32/32 linhas (100%). |
 | `pnpm test:supabase` | 10/10 contratos offline, 287/306 linhas (93,79%). |
 | `pnpm test:ci` | 6/6, 116/125 linhas (92,80%). |
-| `pnpm test:admin` | 104/104 no Vitest. 689/755 linhas (91,26% na CI, 91,25% no relatório truncado do Vitest). |
+| `pnpm test:admin` | 113/113 no Vitest. 708/780 linhas (90,77% na CI, 90,76% no relatório truncado do Vitest). |
 | `pnpm test:supabase:rebuild` | Duas bases, controle positivo, migração inválida, RLS e divergências de coluna e UNIQUE detectadas. Recursos descartados. |
 | `pnpm build:admin`, `pnpm test:admin:netlify` | SSR e API empacotadas, inclusive a página da prova. Sem marcadores de segredo nos arquivos públicos. Sem publicação. |
-| `pnpm test:admin:integration` | 15/15 no Chrome, incluindo os três fluxos da #14. PostgreSQL real descartável, papéis restritos, concorrência, recuperação interrompida, duas sessões, dispositivos e retenção passaram. |
+| `pnpm test:admin:integration` | 16/16 no Chrome, incluindo os três fluxos da #14. PostgreSQL real descartável, papéis restritos, concorrência, recuperação interrompida, duas sessões, saída após suspensão, dispositivos e retenção passaram. |
 | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `git diff --check`, `python3 scripts/check_docs.py` | Passaram. 32 épicos e 53 histórias, grafo acíclico e links locais válidos. |
 
 Os percentuais medem linhas das suítes unitárias com o limite de 80% em cada suíte. O banco, o Chrome e o empacotamento são provas de comportamento. A regressão da #14 inclui CT-002-001 a CT-002-006 e CT-002-019 a CT-002-024 sob as mesmas restrições de isolamento.
 
 ## Implantação pendente e limites
 
-- SHA-256 do arquivo SQL no Git em `8e3c00b` · `f5af0c41cc0347ed22ef272bb5521c78e72f91524d2a47c313799cc967594e0f`.
+- SHA-256 do SQL pendente no Git em `6b46d3e` · `a461adac518e5bce9b2a5c15095a3c5222d9b77510fdf180c09f27b5ce82bb68`. A revisão altera somente a migração ainda não aplicada da #15. As migrações anteriores e o seed permanecem intactos.
+- O PostgreSQL dos testes é real. As tabelas `auth.users` e `auth.mfa_factors` são representações sintéticas mínimas, criadas apenas pelo executor descartável. Antes de aplicar em DEV, conferir colunas e permissões de leitura do proprietário das rotinas sem conceder privilégios adicionais ao runtime. A proteção cobre as mutações da aplicação. Alterações diretas no provedor, inclusive remoção de fatores, exigem verificar a contingência previamente. O banco não comprova a posse física do autenticador.
 - A migração cria o esquema e o papel de projeção, acrescenta `subject_id` ao estado da #14 e amplia a função de expurgo para o histórico de acesso. Mantém o agendamento anterior. A retenção inclusiva de 180 dias foi testada com rollback. Nenhuma migração aplicada no Supabase Cloud.
 - Antes de autorizar aplicação, revisar privilégios efetivos, capacidade de criar e transferir a função para o papel sem login, conflitos de nomes, histórico e prévia. Planejar a transição antes de disponibilizar a nova aplicação. A ausência de vínculo bloqueia acesso, inclusive de contas preexistentes. O bootstrap único é explícito e auditado. A rotação da chave de estado exige migrar também os verificadores de acesso.
 - O bloqueio de alterações administrativas é global. Avaliar contenção antes de ampliar o piloto. A revogação no Auth é externa à transação. Indisponibilidade do provedor não restaura acessos locais. Falta validar o fluxo real do Auth, os desafios TOTP em dispositivo físico e as permissões do ambiente gerenciado mediante autorização.
@@ -87,4 +114,6 @@ Os percentuais medem linhas das suítes unitárias com o limite de 80% em cada s
 2. Testar os sete perfis em duas organizações e cidades diferentes. Comparar página, resposta da API e projeção SQL. Conferir a ausência de conteúdo sensível e controles proibidos.
 3. Repetir a retirada de vínculo com dois navegadores, testar alteração parcial, desligamento e reativação. Conferir que o histórico permaneceu e que uma tentativa antiga não abre sessão.
 4. Exercitar troca de permissões com TOTP novo, duas remoções concorrentes e a contingência com outra identidade. Verificar a trilha de antes e depois sem capturar códigos ou credenciais.
-5. Registrar revisão, QA e homologação em contextos independentes. Qualquer operação em nuvem exige autorização específica.
+5. Em base descartável, retirar a elegibilidade da segunda identidade no simulador. Tentar remover, suspender, desativar ou rebaixar o titular. Conferir a recusa e a ausência de alteração ou auditoria de sucesso. Repetir com a segunda identidade sem TOTP verificado.
+6. Tentar entrar sem vínculo e revogar um vínculo entre a senha e o TOTP. Confirmar negativa sem criação de sessão. Conferir a saída na tela de acesso negado durante uma suspensão e verificar que a sessão encerrada permanece inválida após restaurar o vínculo.
+7. Registrar revisão, QA e homologação em contextos independentes. Qualquer operação em nuvem exige autorização específica.
