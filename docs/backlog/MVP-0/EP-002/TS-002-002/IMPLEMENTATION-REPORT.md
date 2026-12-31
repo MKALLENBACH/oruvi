@@ -1,3 +1,90 @@
 # Relatório de implementação · TS-002-002
 
-Implementação pendente. Registrar commit, arquivos, contratos, comandos, resultados por CT, limitações e roteiro de homologação.
+[Issue #15](https://github.com/MKALLENBACH/oruvi/issues/15) · [PR #22 em Draft](https://github.com/MKALLENBACH/oruvi/pull/22) · EP-002 · MVP 0 · 13 SP
+
+**Implementação concluída em ambiente isolado. Aguardando revisão independente, QA e homologação humana.** Base `1e5b823` de 31/12/2026 com o refinamento do PR #18 e a autenticação do PR #19. A #14 estava concluída e o responsável confirmou as 24 decisões e a passagem da #15 pela Definition of Ready. O [registro de revisão](REVIEW.md) permanece reservado ao revisor.
+
+Código em [c59fed6](https://github.com/MKALLENBACH/oruvi/commit/c59fed6a120d5ed4266a2326795f97305ca93b52), com correções e verificações adicionais em [8e3c00b](https://github.com/MKALLENBACH/oruvi/commit/8e3c00bb798c6c8a559a40f496f7c08fdd812094).
+
+## Escopo e decisões
+
+| Decisões | Implementação e limites |
+|---|---|
+| 1 a 10 | Catálogo v1 dos sete perfis, atribuições múltiplas, organização e cidades ou alcance nacional explícito. Um Super Admin inicial provisionado pelo operador em base isolada. A autenticação da #14 não atribui perfil. O desligamento preserva o histórico. Alterações e leituras da prova ficam auditadas. |
+| 11 a 14 | União por linha somente após filtrar cada vínculo completo. Super Admin global auditado. A última autorização global ativa é protegida contra remoção, suspensão, troca de perfil ou desligamento concorrente. Controles indevidos ficam ocultos. Acesso direto sem autorização mostra negativa sem dados. |
+| 15 a 18 | Novo desafio TOTP por alteração de acesso, com revalidação AAL2 e rejeição de confirmação recente. Prova sintética de consulta e alteração de acompanhamento. Autorizações temporárias, redistribuição manual de carteira, preservação de comissões na redistribuição, dados bancários e aprovação de repasses ficam para fluxos futuros. |
+| 19 e 20 | Permissões separadas por operação na versão 1. Consultar não permite criar, editar ou aprovar. O recurso só admite consulta e atualização de `tracking`. Nenhum editor, perfil personalizado ou exceção individual. |
+| 21 e 22 | Somente outro Super Admin ativo pode decidir recuperação assistida. O indicador legado da #14 não concede permissão. Sem segundo titular não há autodecisão. Permanecem a recuperação por código individual e a exigência de novo TOTP. Contingência testada com identidades e fatores sintéticos distintos. |
+| 23 e 24 | A próxima requisição reconsulta os vínculos. Revisão de permissões invalida a projeção exibida, sem encerrar sessões válidas. Desativação muda a geração de acesso e invalida sessões e tentativas antigas, mesmo após reativação. Incluídas regressões da #14, EP-001, RLS, concorrência e auditoria. |
+
+### Contratos e arquivos
+
+- [Autorização](../../../../../apps/admin/src/access.ts), [autenticação](../../../../../apps/admin/src/auth.ts) e [persistência](../../../../../apps/admin/src/store.ts). O servidor valida identidade, dispositivo, prazo, MFA e vínculo. As contas envolvidas em desligamento ou recuperação são bloqueadas em ordem estável. O estado permanece cifrado. A revogação global no provedor é solicitada após o commit quando existe token disponível.
+- [API](../../../../../apps/admin/app/api/auth/route.ts), [painel](../../../../../apps/admin/app/painel/page.tsx) e [prova](../../../../../apps/admin/app/painel/prova/page.tsx). Contratos estritos de entrada e saída. A rota SSR, a operação e o banco recusam alcance indevido. O componente de prova, o painel, o controle de sessão e os estilos compartilham a identidade da #14. Erros distinguem sessão expirada, acesso negado e serviço indisponível.
+- [SQL proposto](../../../../../supabase/migrations/20261231155104_role_access.sql). O papel existente `oruvi_admin_auth` não recebe acesso direto às tabelas da prova. A função de projeção usa outro papel sem login, sujeito a RLS e autorizado a atualizar apenas a coluna de acompanhamento. O contexto é determinado pela função após validar uma prova do servidor. UUID, dado de formulário ou configuração de sessão SQL não substituem a prova. Mudanças concorrentes de vínculo são ordenadas por uma linha de controle.
+- [Testes SQL](../../../../../scripts/test_access.py) e [executor descartável](../../../../../scripts/test_admin.py), testes Vitest, simulador do Auth e [fluxos de navegador](../../../../../apps/admin/test/access.e2e.ts). Atualizados o contrato simulado de histórico de migrações e a inspeção da função OpenNext. [Procedimento do Admin](../../../../../apps/admin/README.md#autorização-por-perfil) com bootstrap e operações. Não houve provisionamento de usuários reais, alteração da nuvem, deploy ou uso de Docker.
+
+## Evidências RED/GREEN
+
+1. Na base `1e5b823`, antes do código da #15, `pnpm --filter @oruvi/admin exec vitest run test/auth.test.ts -t 'CT-002-009|CT-002-011|CT-002-012'` falhou nos três casos. O operador sem vínculo manteve a decisão (`done`), a sessão sem vínculo recebeu `panel` e a alteração com TOTP ainda não existia (`expired`). Os três passaram após integrar a autorização.
+2. O teste `internal dispatch` reproduziu uma atualização mista aceita pela chamada interna mesmo com a rota já protegida. A operação passou a validar o mesmo contrato estrito antes de atingir o banco. A entrada válida segue permitida.
+3. O teste `stale actions` demonstrou que a ação de recuperação podia continuar visível depois da troca de perfil, embora a operação estivesse bloqueada. A nova revisão do vínculo faz a tela descartar a projeção anterior e reabrir o painel sem revogar o dispositivo.
+4. A [primeira CI](https://github.com/MKALLENBACH/oruvi/actions/runs/52997477303) passou nos fluxos da #15 e detectou uma corrida no teste de retorno após logout da #14. A navegação manual interrompeu a navegação de expiração. O teste agora aguarda o formulário e verifica a ausência do painel antes de abrir a rota novamente. A regressão preserva o teste de recarga e a segunda sessão.
+
+## Matriz efetivamente exercitada
+
+A página foi servida pelo Next.js. A operação percorreu a API HTTP. O banco usou PostgreSQL 17 real, papel restrito e dados sintéticos. As três superfícies foram testadas para cada perfil. A identificação comum inclui referência, rótulo, cidade e organização.
+
+| Perfil | Campos adicionais verificados | Atualiza acompanhamento | Página | API | RLS e projeção |
+|---|---|---|---|---|---|
+| Super Admin | Operação, diagnóstico e finanças, inclusive em outra organização | Sim | Passou | Passou | Passou |
+| Administrador | Acompanhamento no alcance | Sim | Passou | Passou | Passou |
+| Comercial | Contrato, situação do pagamento e comissão própria da carteira permitida | Não | Passou | Passou | Passou |
+| Financeiro | Contrato, pagamento, comissão e repasse | Não | Passou | Passou | Passou |
+| Operações | Acompanhamento no alcance | Sim | Passou | Passou | Passou |
+| Suporte | Diagnóstico | Não | Passou | Passou | Passou |
+| Auditor | Operação, diagnóstico e finanças, sem segredos | Não | Passou | Passou | Passou |
+
+| Cenário | Evidência em ambiente isolado |
+|---|---|
+| CT-002-007 | Passou. Controle positivo não vazio nas duas organizações. Leitura individual e listagem, uma cidade, várias e alcance nacional. Comercial próprio e atribuído. Escrita permitida e leitura e alteração globais auditadas. |
+| CT-002-008 | Passou. Página redirecionou sem sessão. API recusou consulta e alteração. Banco sem identidade não retornou linhas protegidas. Papéis públicos sem acesso à tabela. |
+| CT-002-009 | Passou. Cliente sem atribuição, comissão alheia, repasse ao Comercial, escrita por Auditor e acesso externo negados. Papéis restritos não gerem acessos nem decidem recuperação. Contingência testada com recusa, aprovação, autodecisão impedida e novo TOTP obrigatório. |
+| CT-002-010 | Passou. Sem vínculo, sem alcance, inativo, vínculo suspenso, perfil desconhecido e organização externa negados. Comercial em Canoas e Suporte em Porto Alegre não ampliaram a carteira. |
+| CT-002-011 | Passou. Duas sessões perderam a operação retirada e mantiveram a permitida. Remoção total negou a próxima leitura. Desativação e reativação não restauraram sessões nem tentativa pendente. Dois comandos simultâneos de remoção deixaram exatamente um Super Admin ativo. Auditoria preservada. |
+| CT-002-012 | Passou. Perfil, cidade, organização, titular, atribuição, valores e operações extras recusados. Sem atualização parcial. Ação de um vínculo não usa alcance de outro. Confirmação ausente, inválida, repetida ou usada no login recusada. TOTP novo autorizou a mudança. |
+
+## Ambiente e regressão
+
+Windows com Node.js 24.24.0, pnpm 10.28.2, Python 3.12.16, PostgreSQL 17.12, Chrome 159, Next.js 16.5.3, Vitest 4.1.7, Playwright 1.66.1 e Supabase CLI 2.122.1 para criar o arquivo. O simulador HTTP do Auth ficou restrito ao loopback. As verificações de sessão e TOTP não utilizaram contas ou dispositivos reais.
+
+O [Actions em 8e3c00b](https://github.com/MKALLENBACH/oruvi/actions/runs/52998178383) passou nos cinco jobs. A [suíte de testes](https://github.com/MKALLENBACH/oruvi/actions/runs/52998178383/job/164097619117) registra os contadores de linhas e a [reconstrução](https://github.com/MKALLENBACH/oruvi/actions/runs/52998178383/job/164097619133) registra as provas de banco, navegador e OpenNext. O último commit de relatório dispara nova execução nos [checks do PR](https://github.com/MKALLENBACH/oruvi/pull/22/checks).
+
+| Comando na raiz | Resultado verificado |
+|---|---|
+| `pnpm install --frozen-lockfile`, `pnpm test:workspace` | Instalação reproduzível e verificações positivas e negativas do EP-001 na CI. |
+| `pnpm test:config` | 25/25, 32/32 linhas (100%). |
+| `pnpm test:supabase` | 10/10 contratos offline, 287/306 linhas (93,79%). |
+| `pnpm test:ci` | 6/6, 116/125 linhas (92,80%). |
+| `pnpm test:admin` | 104/104 no Vitest. 689/755 linhas (91,26% na CI, 91,25% no relatório truncado do Vitest). |
+| `pnpm test:supabase:rebuild` | Duas bases, controle positivo, migração inválida, RLS e divergências de coluna e UNIQUE detectadas. Recursos descartados. |
+| `pnpm build:admin`, `pnpm test:admin:netlify` | SSR e API empacotadas, inclusive a página da prova. Sem marcadores de segredo nos arquivos públicos. Sem publicação. |
+| `pnpm test:admin:integration` | 15/15 no Chrome, incluindo os três fluxos da #14. PostgreSQL real descartável, papéis restritos, concorrência, recuperação interrompida, duas sessões, dispositivos e retenção passaram. |
+| `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `git diff --check`, `python3 scripts/check_docs.py` | Passaram. 32 épicos e 53 histórias, grafo acíclico e links locais válidos. |
+
+Os percentuais medem linhas das suítes unitárias com o limite de 80% em cada suíte. O banco, o Chrome e o empacotamento são provas de comportamento. A regressão da #14 inclui CT-002-001 a CT-002-006 e CT-002-019 a CT-002-024 sob as mesmas restrições de isolamento.
+
+## Implantação pendente e limites
+
+- SHA-256 do arquivo SQL no Git em `8e3c00b` · `f5af0c41cc0347ed22ef272bb5521c78e72f91524d2a47c313799cc967594e0f`.
+- A migração cria o esquema e o papel de projeção, acrescenta `subject_id` ao estado da #14 e amplia a função de expurgo para o histórico de acesso. Mantém o agendamento anterior. A retenção inclusiva de 180 dias foi testada com rollback. Nenhuma migração aplicada no Supabase Cloud.
+- Antes de autorizar aplicação, revisar privilégios efetivos, capacidade de criar e transferir a função para o papel sem login, conflitos de nomes, histórico e prévia. Planejar a transição antes de disponibilizar a nova aplicação. A ausência de vínculo bloqueia acesso, inclusive de contas preexistentes. O bootstrap único é explícito e auditado. A rotação da chave de estado exige migrar também os verificadores de acesso.
+- O bloqueio de alterações administrativas é global. Avaliar contenção antes de ampliar o piloto. A revogação no Auth é externa à transação. Indisponibilidade do provedor não restaura acessos locais. Falta validar o fluxo real do Auth, os desafios TOTP em dispositivo físico e as permissões do ambiente gerenciado mediante autorização.
+
+## Roteiro de homologação independente
+
+1. Conferir o SHA e a migração. Em ambiente isolado, reconstruir e executar os comandos acima. Confirmar que apenas o operador provisiona o primeiro Super Admin.
+2. Testar os sete perfis em duas organizações e cidades diferentes. Comparar página, resposta da API e projeção SQL. Conferir a ausência de conteúdo sensível e controles proibidos.
+3. Repetir a retirada de vínculo com dois navegadores, testar alteração parcial, desligamento e reativação. Conferir que o histórico permaneceu e que uma tentativa antiga não abre sessão.
+4. Exercitar troca de permissões com TOTP novo, duas remoções concorrentes e a contingência com outra identidade. Verificar a trilha de antes e depois sem capturar códigos ou credenciais.
+5. Registrar revisão, QA e homologação em contextos independentes. Qualquer operação em nuvem exige autorização específica.
