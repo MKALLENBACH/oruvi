@@ -3,8 +3,8 @@ TS-001-001,EP-001,Core,Criar workspace e convenções,Refinement,—,docs/backlo
 TS-001-002,EP-001,Core,Separar configurações de ambiente,Refinement,TS-001-001,docs/backlog/MVP-0/EP-001/TS-001-002/STORY.md
 TS-001-003,EP-001,Core,Configurar Supabase Cloud DEV,Refinement,TS-001-002,docs/backlog/MVP-0/EP-001/TS-001-003/STORY.md
 TS-001-004,EP-001,Core,Automatizar verificações de pull request,Refinement,"TS-001-001, TS-001-002",docs/backlog/MVP-0/EP-001/TS-001-004/STORY.md
-US-002-001,EP-002,Core,Autenticar administrador,Refinement,TS-001-003,docs/backlog/MVP-0/EP-002/US-002-001/STORY.md
-TS-002-002,EP-002,Core,Restringir acesso por perfil,Refinement,US-002-001,docs/backlog/MVP-0/EP-002/TS-002-002/STORY.md
+US-002-001,EP-002,Core,Autenticar administrador,Done,TS-001-003,docs/backlog/MVP-0/EP-002/US-002-001/STORY.md
+TS-002-002,EP-002,Core,Restringir acesso por perfil,Ready for Development,US-002-001,docs/backlog/MVP-0/EP-002/TS-002-002/STORY.md
 TS-002-003,EP-002,Core,Provar isolamento de organizações,Backlog,TS-002-002,docs/backlog/MVP-0/EP-002/TS-002-003/STORY.md
 US-003-001,EP-003,Admin,Cadastrar tablet e vínculo,Backlog,TS-002-002,docs/backlog/MVP-0/EP-003/US-003-001/STORY.md
 US-003-002,EP-003,Admin,Ativar com código temporário,Backlog,US-003-001,docs/backlog/MVP-0/EP-003/US-003-002/STORY.md

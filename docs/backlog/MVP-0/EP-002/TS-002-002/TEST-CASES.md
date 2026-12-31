@@ -1,4 +1,4 @@
-# Testes propostos · TS-002-002
+# Testes de aceite · TS-002-002
 
 Registrar por perfil o resultado da página, da operação no servidor e da consulta sob RLS. Não confundir indisponibilidade com negação de acesso.
 
@@ -26,5 +26,13 @@ Registrar por perfil o resultado da página, da operação no servidor e da cons
 - CT-002-009 · Verificar função oculta e acesso direto negado. Testar leitura e atualização indevidas por cidade e empresa na aplicação e no banco. Confirmar que o conteúdo original foi preservado.
 - CT-002-011 · Recusar remoção, desativação e retirada do perfil do último Super Admin ativo. Simular duas remoções concorrentes e verificar que resta pelo menos um ativo.
 - CT-002-012 · Recusar alteração de permissão sem nova confirmação TOTP ou com código inválido, mesmo com sessão autenticada. Verificar o controle positivo autorizado e a auditoria. Não criar fluxos financeiros para a prova.
+
+## Regressão das decisões 19 a 24
+
+- CT-002-007 · Executar cada linha da matriz em rota, operação e banco. Verificar colunas e atualização do acompanhamento sem incluir criação ou exclusão.
+- CT-002-009 · Conferir que Administrador e demais perfis restritos não decidem recuperações, mesmo com o indicador legado de assistência. Negar autodecisão. Com dois Super Admin de identidades e fatores distintos, permitir decisão do segundo sobre o primeiro e exigir a vinculação final do solicitante.
+- CT-002-010 · Não promover automaticamente contas da #14. Recusar perfis desconhecidos e permissões implícitas de módulo.
+- CT-002-011 · Alterar o vínculo com duas sessões ativas. Na requisição seguinte, comprovar a negativa da ação retirada e o sucesso de outra ação mantida. Desativar e reativar a conta. Nenhuma sessão ou tentativa anterior pode voltar a valer.
+- CT-002-012 · Recusar a combinação de uma ação permitida em A com uma cidade permitida apenas em B. Impedir alteração de coluna fora do contrato, inclusive em atualização mista. Conferir que o registro não sofreu alteração parcial.
 
 Execução pendente. Registrar versão, ambiente, resultado e evidência de cada caso em [REVIEW.md](REVIEW.md).
