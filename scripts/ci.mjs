@@ -15,13 +15,20 @@ const jobs = {
     "pnpm test:config",
     "pnpm test:supabase",
     "pnpm test:ci",
+    "pnpm test:admin",
   ],
-  rebuild: ["pnpm test:supabase:rebuild"],
+  rebuild: [
+    "pnpm test:supabase:rebuild",
+    "pnpm build:admin",
+    "pnpm test:admin:integration",
+    "pnpm test:admin:netlify",
+  ],
 };
 const coverageDirs = {
   "pnpm test:config": "packages/config/coverage",
   "pnpm test:supabase": "coverage/supabase",
   "pnpm test:ci": "coverage/ci",
+  "pnpm test:admin": "apps/admin/coverage",
 };
 
 export function lineCoverage(file) {

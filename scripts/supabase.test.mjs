@@ -18,6 +18,7 @@ const env = {
   SUPABASE_PROJECT_REF: ref,
 };
 const migration = { version: "20261228000100" };
+const adminMigration = { version: "20261229200017", name: "admin_auth" };
 const status = {
   ok: 1,
   read_only: "on",
@@ -91,7 +92,7 @@ test("CT-001-019 rejects ambiguous input or overrides without connecting", async
 function adapter({
   probe = status,
   probeRows = [probe],
-  history = [migration],
+  history = [migration, adminMigration],
   grants = access,
   rows = fixture,
 } = {}) {
@@ -162,6 +163,10 @@ test("CT-001-016 prepares diagnostic and migration preview entirely offline", as
     /20261228000100_create_test_fixture.sql/,
   );
   assert.match(await runDev(["preview"], env, policy, adapter()), /nenhuma/);
+  assert.match(
+    await runDev(["preview"], env, policy, adapter({ history: [migration] })),
+    /20261229200017_admin_auth.sql/,
+  );
   await assert.rejects(runDev(["verify"], env, policy, empty), /pendente/);
 });
 

@@ -1,0 +1,11 @@
+# Package directory: apps/admin. Leave the base at the workspace root.
+[build]
+  command = "pnpm build:admin"
+  publish = "apps/admin/.next"
+
+[build.environment]
+  NODE_VERSION = "24.24.0"
+  PNPM_FLAGS = "--frozen-lockfile"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

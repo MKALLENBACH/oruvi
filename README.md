@@ -3,7 +3,7 @@ ORUVI — Digital Advertising & Mobility Platform
 
 A ORUVI exibe campanhas em tablets voltados aos passageiros. O MVP 0 verifica a reprodução, a presença no banco traseiro e a conciliação de inserções mesmo quando a conexão cai.
 
-**Estado atual** · Fundação do workspace e configuração do Supabase Cloud DEV conforme a [ADR-001](docs/architecture/ADR-001.md).
+**Estado atual** · Workspace e Supabase Cloud DEV conforme a [ADR-001](docs/architecture/ADR-001.md). A migração do Admin foi aplicada em DEV. O responsável antecipou a [homologação privada na Netlify](apps/admin/README.md#homologação-privada-na-netlify) mantendo o mesmo DEV. O deploy e a validação real de Auth e TOTP continuam pendentes.
 
 ## Comece aqui
 
@@ -36,7 +36,7 @@ pnpm format:check
 python3 scripts/check_docs.py
 ```
 
-O manifesto privado fixa as versões das ferramentas, incluindo Turbo 2.8.3. Mantenha somente o lockfile da raiz. Use nomes em inglês e pacotes privados sob `apps/*` e `packages/*`. O Android permanece no Gradle. A raiz ainda não possui aplicações executáveis. O Turbo descobre os pacotes à medida que ganham manifestos. Use `pnpm exec turbo run build --dry=json` para inspecionar o plano.
+O manifesto privado fixa as versões das ferramentas, incluindo Turbo 2.8.3. Mantenha somente o lockfile da raiz. Use nomes em inglês e pacotes privados sob `apps/*` e `packages/*`. O Android permanece no Gradle. O Turbo descobre os pacotes à medida que ganham manifestos. Use `pnpm exec turbo run build --dry=json` para inspecionar o plano.
 
 O ESLint verifica JavaScript. O Prettier verifica a formatação sem escrita e ignora o lockfile gerado, a documentação e os diretórios indicados em `.prettierignore`. Para documentos, use o validador Python.
 
@@ -116,11 +116,11 @@ node scripts/ci.mjs rebuild
 |---|---|
 | docs | `python3 scripts/check_docs.py` |
 | quality | `pnpm lint`, `pnpm format:check`, `pnpm typecheck` |
-| tests | `pnpm test:workspace`, `pnpm test:config`, `pnpm test:supabase`, `pnpm test:ci` |
-| rebuild | `pnpm test:supabase:rebuild` com [PostgreSQL 17 e psycopg](supabase/README.md) |
+| tests | `pnpm test:workspace`, `pnpm test:config`, `pnpm test:supabase`, `pnpm test:ci`, `pnpm test:admin` |
+| rebuild | `pnpm test:supabase:rebuild`, `pnpm build:admin`, `pnpm test:admin:integration` com [PostgreSQL 17 e psycopg](supabase/README.md) e [Chrome](apps/admin/README.md), `pnpm test:admin:netlify` em Linux sem deploy |
 
 O teste do workspace induz erros em cópia temporária dos caminhos do índice. Inclua arquivos novos no índice antes da execução. O teste de reconstrução usa clusters próprios em loopback, compara a estrutura e a carga ordenada, repete com uma coluna extra na segunda base e verifica a limpeza em ambos os casos. Docker e acesso aos projetos Supabase são dispensáveis.
 
-A cobertura mínima é 80% das linhas de **cada** suíte unitária. O Vitest inclui `packages/config/src/**/*.ts` exceto declarações. O c8 inclui os módulos `scripts/supabase*.mjs` e `scripts/ci*.mjs` em suítes separadas. Arquivos sem importações contam. Testes, código gerado e configurações sem lógica ficam fora da métrica. As provas de instalação, documentação e integração são verificações de comportamento, sem percentual próprio. Falhas, ausência de métricas obrigatórias ou resultado abaixo do limite reprovam o job.
+A cobertura mínima é 80% das linhas de **cada** suíte unitária. O Vitest inclui `packages/config/src/**/*.ts` exceto declarações e, na suíte do Admin, os arquivos TypeScript de `apps/admin/src` e `apps/admin/app`, incluindo TSX. O c8 inclui os módulos `scripts/supabase*.mjs` e `scripts/ci*.mjs` em suítes separadas. Arquivos sem importações contam. Testes, código gerado e configurações sem lógica ficam fora da métrica. As provas de instalação, documentação e integração são verificações de comportamento, sem percentual próprio. Falhas, ausência de métricas obrigatórias ou resultado abaixo do limite reprovam o job.
 
 O resumo mostra comandos, resultados, duração e cobertura aplicável. Os artefatos `checks-*` retêm apenas essas métricas e a identificação da execução por 30 dias, inclusive em falhas com evidência disponível. Uma falha de instalação inicial impede os quatro jobs. Falhas posteriores preservam os resultados independentes. O fluxo usa apenas leitura de conteúdo e não altera as condições de merge.
