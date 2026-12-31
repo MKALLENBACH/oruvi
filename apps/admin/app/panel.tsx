@@ -6,7 +6,10 @@ import { navigate, offline, send } from "./request";
 import { useSession } from "./use-session";
 
 export function Panel({ session }: { session: Decision }) {
-  const { locked, lock, exiting } = useSession(session.remaining ?? 0);
+  const { locked, lock, exiting } = useSession(
+    session.remaining ?? 0,
+    session.revision,
+  );
   const [busy, pending] = useState(false),
     [message, notify] = useState("");
   async function act(input: Input) {

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { navigate, send } from "./request";
 
-export function useSession(remaining?: number) {
+export function useSession(remaining?: number, revision?: number) {
   const [locked, lock] = useState(false);
   const exiting = useRef(false);
   useEffect(() => {
@@ -45,6 +45,18 @@ export function useSession(remaining?: number) {
       inFlight = false;
       // An activity request queued by the click may finish after logout.
       if (!alive || exiting.current) return;
+      if (
+        reply.step === "denied" ||
+        (reply.step === "panel" &&
+          revision !== undefined &&
+          revision !== reply.revision)
+      ) {
+        // Drop the previous projection without logging out a still-authorized device.
+        alive = false;
+        lock(true);
+        navigate("/painel");
+        return;
+      }
       if (reply.step !== "panel") {
         end(reply.step);
         return;
@@ -65,6 +77,6 @@ export function useSession(remaining?: number) {
       events.forEach((ev) => window.removeEventListener(ev, tick));
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [remaining]);
+  }, [remaining, revision]);
   return { locked, lock, exiting };
 }

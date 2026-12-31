@@ -25,6 +25,7 @@ create table admin_access.people (
   id uuid primary key,
   active boolean not null default true,
   epoch integer not null default 0,
+  revision integer not null default 1,
   read_hash bytea unique not null check (octet_length(read_hash) = 32),
   change_hash bytea unique not null check (octet_length(change_hash) = 32 and read_hash <> change_hash)
 );
@@ -105,9 +106,9 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 create function admin_access.status(subject uuid, proof text)
-returns table(active boolean, epoch integer, member boolean, super_admin boolean)
+returns table(active boolean, epoch integer, revision integer, member boolean, super_admin boolean)
 language sql stable security definer set search_path = '' as $$
-  select p.active,p.epoch,admin_access.permits(p.id,'proof.read'),admin_access.permits(p.id,'access.change')
+  select p.active,p.epoch,p.revision,admin_access.permits(p.id,'proof.read'),admin_access.permits(p.id,'access.change')
   from admin_access.people p where p.id=subject and p.read_hash=sha256(convert_to(proof,'UTF8'));
 $$;
 
@@ -176,6 +177,7 @@ begin
     select from admin_access.people p join admin_access.memberships m on m.person=p.id
     where p.active and m.active and m.profile='super_admin'
   ) then raise exception using errcode='P1501',message='Last active administrator'; end if;
+  update admin_access.people set revision=revision+1 where id=target;
   insert into admin_access.audit(actor,operation,resource,before_value,after_value)
     values(actor_id,'access.'||kind,coalesce(link,target),previous,following);
   return true;

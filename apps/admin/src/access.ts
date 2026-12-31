@@ -64,6 +64,7 @@ const projection = z.strictObject({
   editable: z.boolean(),
 });
 export type Status = {
+  revision: number;
   active: boolean;
   member: boolean;
   superAdmin: boolean;
@@ -138,10 +139,17 @@ export function accessFor(tx: postgres.TransactionSql, key: Buffer): Access {
       const [row] =
         await tx`select * from admin_access.status(${id},${read(id)})`;
       if (!row)
-        return { active: true, epoch: 0, member: false, superAdmin: false };
+        return {
+          active: true,
+          epoch: 0,
+          revision: 0,
+          member: false,
+          superAdmin: false,
+        };
       return {
         active: row.active,
         epoch: row.epoch,
+        revision: row.revision,
         member: row.member,
         superAdmin: row.super_admin,
       };

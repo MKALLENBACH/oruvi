@@ -41,10 +41,10 @@ export function database(sql: postgres.Sql, key: Buffer): Store {
         const other = rows.find((r) => r.account_key !== account);
         const target = other ? open(other) : undefined;
         const before = JSON.stringify(target);
-        const events: Outcome[] = [];
+        const events: { event: Outcome; subject?: string }[] = [];
         const result = await fn(
           state,
-          (e) => events.push(e),
+          (event, subject) => events.push({ event, subject }),
           accessFor(tx, key),
           target,
         );
@@ -66,9 +66,9 @@ export function database(sql: postgres.Sql, key: Buffer): Store {
         await save(account, state);
         if (other && target && JSON.stringify(target) !== before)
           await save(other.account_key, target);
-        for (const event of events) {
+        for (const { event, subject } of events) {
           await tx`insert into admin_auth.audit (account_id,outcome,ip,device,browser) values
- (${state.id ?? null},${event},${meta.ip},${meta.device},${meta.browser})`;
+ (${subject ?? state.id ?? null},${event},${meta.ip},${meta.device},${meta.browser})`;
         }
         return result;
       });

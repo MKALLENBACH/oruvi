@@ -28,8 +28,8 @@ function setup(enrolled = true) {
   const events: { event: Outcome; meta: Metadata; id?: string; at: number }[] =
     [];
   const rights = {
-    A: { active: true, member: true, superAdmin: false, epoch: 0 },
-    B: { active: true, member: true, superAdmin: true, epoch: 0 },
+    A: { active: true, member: true, superAdmin: false, epoch: 0, revision: 1 },
+    B: { active: true, member: true, superAdmin: true, epoch: 0, revision: 1 },
   };
   const change = vi.fn(async () => true);
   const resources = vi.fn(async () => [

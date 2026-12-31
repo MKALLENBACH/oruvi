@@ -33,5 +33,11 @@ export default async function Page({
     );
   if (body.step !== "panel" || !body.resources?.length)
     return <p role="alert">Acesso negado.</p>;
-  return <Proof records={body.resources} remaining={body.remaining ?? 0} />;
+  return (
+    <Proof
+      records={body.resources}
+      remaining={body.remaining ?? 0}
+      revision={body.revision}
+    />
+  );
 }

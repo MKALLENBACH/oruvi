@@ -105,6 +105,7 @@ export type Decision = {
   ticket?: string;
   options?: { choice: string; label: string; start: number }[];
   assist?: boolean;
+  revision?: number;
   remaining?: number;
   retryRecovery?: boolean;
   label?: string;
@@ -117,7 +118,7 @@ export type Store = {
     meta: Metadata,
     fn: (
       state: Account,
-      audit: (event: Outcome) => void,
+      audit: (event: Outcome, subject?: string) => void,
       access: Access,
       related?: Account,
     ) => Promise<Result>,
@@ -374,7 +375,7 @@ export function makeAuth(
               )
                 return denied;
               request.approved = approved;
-              audit(approved ? "approved" : "denied");
+              audit(approved ? "approved" : "denied", target.id);
               return { body: { step: "done" } };
             }
             if (operation?.data.action === "change") {
@@ -413,7 +414,7 @@ export function makeAuth(
                 const other = command.subject === identity.id ? state : target;
                 if (other?.id === command.subject)
                   revokeAfterCommit = terminate(other);
-                audit("logout_all");
+                audit("logout_all", command.subject);
               }
               return { body: { step: "done" } };
             }
@@ -434,6 +435,7 @@ export function makeAuth(
                 step: "panel",
                 label: session.label,
                 assist: rights.superAdmin,
+                revision: rights.revision,
                 resources,
                 remaining:
                   Math.min(session.last + idle, session.start + absolute) - now,

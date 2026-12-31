@@ -248,11 +248,18 @@ test("CT-002-011/012 · fresh TOTP, two sessions, partial revocation, removal an
   for (const code of ["000000", "123456"])
     await post(manager, change(code, remove), 403);
   await post(a, track(101));
+  await a.goto(origin + "/painel/prova?id=" + id(101));
+  await expect(
+    a.getByRole("button", { name: "Marcar como pendente" }),
+  ).toBeVisible();
   expect((await post(manager, change("654320", remove))).step).toBe("done");
   for (const p of [a, b]) {
     await post(p, track(101), 403);
     expect((await post(p, proof(101))).resources[0].diagnosis).toBeDefined();
   }
+  await a.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(a).toHaveURL(/\/painel$/);
+  await expect(a.getByRole("button", { name: /Marcar como/ })).toHaveCount(0);
   const last = { ...remove, link: id(415) };
   await post(manager, change("654320", last), 403);
   await post(manager, change("654321", last));

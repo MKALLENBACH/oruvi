@@ -111,7 +111,7 @@ it("CT-002-011 isolates read, decision and privileged SQL proofs and fails close
   );
   tx.mockResolvedValueOnce([])
     .mockResolvedValueOnce([
-      { active: true, epoch: 2, member: true, super_admin: false },
+      { active: true, epoch: 2, revision: 3, member: true, super_admin: false },
     ])
     .mockResolvedValueOnce([{ proof: raw(["operations"]) }])
     .mockResolvedValueOnce([{ allowed: true }])
@@ -120,6 +120,7 @@ it("CT-002-011 isolates read, decision and privileged SQL proofs and fails close
   expect(await gate.status(id)).toEqual({
     active: true,
     epoch: 2,
+    revision: 3,
     member: true,
     superAdmin: false,
   });

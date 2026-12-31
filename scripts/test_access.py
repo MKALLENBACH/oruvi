@@ -176,6 +176,8 @@ def verify_audit(db):
             "Unauthorized or missing assisted decisions")
     require(db.execute("select active and epoch=1 from admin_access.people where id=%s",
                        (uid(15),)).fetchone()[0], "Disabled generation reused")
+    require(db.execute("select count(*) from admin_auth.audit where account_id=%s and outcome='logout_all'",
+                       (uid(15),)).fetchone()[0] == 1, "Global logout attributed to the wrong account")
     require(db.execute("select count(*) from admin_auth.audit where account_id=%s and outcome='success'",
                        (uid(15),)).fetchone()[0] >= 3, "Authentication history lost")
     with db.transaction(force_rollback=True):

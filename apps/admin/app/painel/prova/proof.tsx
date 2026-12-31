@@ -11,11 +11,13 @@ const money = new Intl.NumberFormat("pt-BR", {
 export function Proof({
   records,
   remaining,
+  revision,
 }: {
   records: Resource[];
   remaining: number;
+  revision?: number;
 }) {
-  const { locked } = useSession(remaining);
+  const { locked } = useSession(remaining, revision);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function update(row: Resource) {

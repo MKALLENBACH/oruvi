@@ -21,6 +21,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 const button = (name: string) => screen.getByRole("button", { name });
+it("CT-002-011 hides stale actions as soon as an open session observes a permission change", async () => {
+  const { next, navigate } = mock();
+  const session = {
+    step: "panel" as const,
+    remaining: 60000,
+    assist: true,
+    revision: 1,
+  };
+  render(<Panel session={session} />);
+  expect(screen.getByText("Recuperação assistida")).toBeTruthy();
+  const update = { ...session, assist: false, revision: 2 };
+  next(update);
+  await act(async () => {
+    fireEvent(document, new Event("visibilitychange"));
+  });
+  expect(screen.queryByText("Recuperação assistida")).toBeNull();
+  expect(navigate).toHaveBeenCalledWith("/painel");
+});
 it.each(["panel", "denied", "unavailable", "expired"] as const)(
   "CT-002-007/009 handles a %s update without exposing stale content",
   async (step) => {
