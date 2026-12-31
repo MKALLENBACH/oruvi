@@ -65,6 +65,9 @@ export function supabase(
       redirect: "error",
     });
     if (!response.ok) {
+      // Enrollment runs after password validation. Provider conflicts must not lock accounts.
+      if (path === "factors" && method === "POST")
+        throw new Error("Auth unavailable");
       if ([400, 401, 403, 422].includes(response.status) && method !== "DELETE")
         throw new Invalid();
       if (method === "DELETE" && response.status === 404) return;
@@ -99,7 +102,13 @@ export function supabase(
       const enrolled = z
         .object({
           id: z.uuid(),
-          totp: z.object({ qr_code: z.string().min(1) }),
+          totp: z.object({
+            qr_code: z.string().min(1),
+            secret: z
+              .string()
+              .regex(/^[A-Z2-7]{16,128}={0,6}$/i)
+              .optional(),
+          }),
         })
         .parse(
           await call(
@@ -114,6 +123,7 @@ export function supabase(
       );
       return {
         factor: enrolled.id,
+        setupKey: enrolled.totp.secret,
         qr: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"),
       };
     },

@@ -52,7 +52,11 @@ function setup(enrolled = true) {
       };
     },
     async enroll() {
-      return { factor: randomUUID(), qr: "synthetic-qr" };
+      return {
+        factor: randomUUID(),
+        qr: "synthetic-qr",
+        setupKey: "JBSWY3DPEHPK3PXP",
+      };
     },
     async verify(token, id, code) {
       if (code !== "123456") throw new Invalid();
@@ -334,7 +338,10 @@ describe("server contract", () => {
     expect(await call(login)).toMatchObject({
       step: "enroll",
       qr: "synthetic-qr",
+      setupKey: "JBSWY3DPEHPK3PXP",
+      account: login.email,
     });
+    expect(JSON.stringify(app.state())).not.toContain("JBSWY3DPEHPK3PXP");
     expect((await call(verify)).codes).toHaveLength(10);
     const second = app.client();
     await second.call(login);
@@ -548,4 +555,26 @@ describe("server contract", () => {
     );
     expect(app.events[0]).toMatchObject({ meta: a.ctx.meta, id: "A" });
   });
+});
+
+it("CT-002-019 restarts interrupted setup without name collisions or stale verification", async () => {
+  const app = setup(false);
+  const names = new Set([""]);
+  const remove = vi.spyOn(app.provider, "remove");
+  vi.spyOn(app.provider, "enroll").mockImplementation(async (_, name = "") => {
+    if (names.has(name)) throw new Invalid();
+    names.add(name);
+    return { factor: randomUUID(), qr: "synthetic" };
+  });
+  const old = app.client(),
+    next = app.client();
+  expect((await old.call(login)).step).toBe("enroll");
+  expect((await next.call(login)).step).toBe("enroll");
+  expect((await old.call(verify)).step).toBe("expired");
+  await next.call({ action: "cancel" });
+  expect((await next.call(login)).step).toBe("enroll");
+  expect((await next.call(verify)).codes).toHaveLength(10);
+  expect(names.size).toBe(4);
+  expect(remove).not.toHaveBeenCalled();
+  expect(app.events.some((x) => x.event === "failure")).toBe(false);
 });

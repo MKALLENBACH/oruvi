@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { isIP } from "node:net";
+import { reportFailure } from "./diagnostic";
 import { adminConfig } from "./config";
 import postgres from "postgres";
 import { makeAuth, type Input, type Metadata, type Result } from "./auth";
@@ -57,8 +58,15 @@ export async function handle(
 ): Promise<Result> {
   try {
     handler ??= build();
-    return await handler(input, { cookie, device, meta: metadata(headers) });
-  } catch {
+    const result = await handler(input, {
+      cookie,
+      device,
+      meta: metadata(headers),
+    });
+    if (result.body.step === "unavailable") reportFailure("auth");
+    return result;
+  } catch (error) {
+    reportFailure(handler ? "transaction" : "config", error);
     return { body: { step: "unavailable" } };
   }
 }

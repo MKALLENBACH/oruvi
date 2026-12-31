@@ -52,6 +52,8 @@ Confira o projeto **oruvi-dev-sp** em São Paulo no painel e compare a referênc
 
 Codifique os caracteres reservados da senha uma vez. Em DEV use login técnico em minúsculas. A conexão direta aceita a porta padrão implícita. Não há troca automática de modo. A validação de TLS em DEV exige cadeia confiável e nome do servidor (`verify-full`). Corrija a confiança no certificado se necessário, sem desativar a validação. A aplicação não aceita opções na URI para substituir essa política.
 
+O pooler usa a [Supabase Root 2021 CA](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt) somente no cliente PostgreSQL do servidor. Antes de 26/04/2031 ou em caso de rotação, confira a CA em Database Settings, atualize o certificado em `src/config.ts` e confira a impressão SHA-256 no teste. O diagnóstico de indisponibilidade em DEV registra `ORUVI_DEV_FAILURE`, etapa e categoria fixa nos logs da função. Consulte apenas esses campos e preserve a mensagem genérica no navegador.
+
 Cada instância reutiliza um pool de uma conexão em DEV, com 5 s para conexão e 5 s de ociosidade. O limite total aumenta com as instâncias simultâneas. Antes de ampliar o uso, confira a cota do pooler e a latência sob concorrência. O modo local preserva seis conexões. O driver desativa prepared statements em todos os modos. Cada operação usa `BEGIN`, `SET LOCAL ROLE oruvi_admin_auth`, bloqueio da linha por conta, estado e auditoria na mesma transação. O papel termina no commit ou rollback. As chamadas ao Auth continuam externas à transação PostgreSQL.
 
 ## Homologação privada na Netlify

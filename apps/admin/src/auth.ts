@@ -17,7 +17,10 @@ export type Provider = {
     email: string,
     password: string,
   ): Promise<{ token: Token; user: Identity }>;
-  enroll(token: Token, name?: string): Promise<{ factor: string; qr: string }>;
+  enroll(
+    token: Token,
+    name?: string,
+  ): Promise<{ factor: string; qr: string; setupKey?: string }>;
   inspect(token: Token): Promise<Identity>;
   verify(token: Token, factor: string, code: string): Promise<Token>;
   current(token: Token): Promise<Identity>;
@@ -89,6 +92,8 @@ export type Decision = {
     | "expired";
   codes?: string[];
   qr?: string;
+  setupKey?: string;
+  account?: string;
   ticket?: string;
   options?: { choice: string; label: string; start: number }[];
   assist?: boolean;
@@ -223,10 +228,22 @@ export function makeAuth(
           return issue(next, { step: "panel" });
         }
         async function enroll(item: Attempt) {
-          const { factor, qr } = await provider.enroll(item.token);
+          // An abandoned enrollment can keep its name reserved in Supabase.
+          const { factor, qr, setupKey } = await provider.enroll(
+            item.token,
+            "ORUVI-setup-" + randomUUID(),
+          );
+          // Only the latest initial enrollment may complete. Never delete provider factors here.
+          state.attempts = state.attempts.filter(
+            (a) => a === item || a.phase !== "enroll",
+          );
           item.factor = factor;
           item.phase = "enroll";
-          return issue(item, { step: "enroll", qr });
+          return issue(item, {
+            step: "enroll",
+            qr,
+            ...(setupKey ? { setupKey, account: email } : {}),
+          });
         }
         try {
           if (action === "logout" && session) {
@@ -491,7 +508,7 @@ export function makeAuth(
             await provider.remove(state.id, pending.id);
           }
           if (timedOut()) return expired;
-          const { factor, qr } = await provider.enroll(
+          const { factor, qr, setupKey } = await provider.enroll(
             attempt.token,
             recovery.name,
           );
@@ -499,7 +516,11 @@ export function makeAuth(
           if (timedOut()) return expired;
           attempt.factor = factor;
           attempt.phase = "enroll";
-          return issue(attempt, { step: "enroll", qr });
+          return issue(attempt, {
+            step: "enroll",
+            qr,
+            ...(setupKey ? { setupKey, account: actual.email } : {}),
+          });
         } catch (error) {
           if (error instanceof Invalid || timedOut()) {
             state.attempts = state.attempts.filter((a) => a !== attempt);

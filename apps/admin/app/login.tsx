@@ -8,6 +8,8 @@ import {
   Eye,
   EyeOff,
   LoaderCircle,
+  Smartphone,
+  Copy,
 } from "lucide-react";
 import type { Decision, Input } from "../src/auth";
 import { navigate, offline, send } from "./request";
@@ -17,7 +19,7 @@ const titles = {
   login: ["Acesse sua conta", "Entre com seu e-mail e senha para continuar."],
   enroll: [
     "Vincule o autenticador",
-    "Leia o QR Code no aplicativo autenticador e confirme o código de seis dígitos.",
+    "Adicione a ORUVI ao seu autenticador e digite o código de seis dígitos.",
   ],
   totp: [
     "Verifique sua identidade",
@@ -49,6 +51,99 @@ const titles = {
   ],
 };
 type Screen = keyof typeof titles;
+function Setup({ data, busy }: { data: Decision; busy: boolean }) {
+  const [manual, setManual] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const { setupKey, account } = data;
+  const qr = (
+    <img
+      className="qr"
+      src={data.qr}
+      alt="QR Code para vincular o aplicativo autenticador"
+    />
+  );
+  if (!setupKey || !account) return qr;
+  function openApp() {
+    if (!setupKey || !account) return;
+    const issuer = encodeURIComponent("ORUVI Admin");
+    const uri =
+      "otpauth://totp/" +
+      issuer +
+      ":" +
+      encodeURIComponent(account) +
+      "?secret=" +
+      encodeURIComponent(setupKey) +
+      "&issuer=" +
+      issuer +
+      "&digits=6&period=30";
+    window.location.assign(uri);
+  }
+  async function copy() {
+    if (!setupKey) return;
+    try {
+      await navigator.clipboard.writeText(setupKey);
+      setFeedback("Chave copiada. Cole no autenticador.");
+    } catch {
+      setFeedback("Selecione a chave acima e copie manualmente.");
+    }
+  }
+  return (
+    <div className="setup">
+      <button
+        className="secondary open-app"
+        type="button"
+        disabled={busy}
+        onClick={openApp}
+      >
+        <Smartphone size={19} />
+        Abrir no autenticador
+      </button>
+      <details className="scan-mobile">
+        <summary>Mostrar QR Code</summary>
+        {qr}
+      </details>
+      <div className="scan-desktop">{qr}</div>
+      <button
+        type="button"
+        className="link manual-toggle"
+        aria-expanded={manual}
+        aria-controls="manual-setup"
+        onClick={() => {
+          setManual(!manual);
+          setFeedback("");
+        }}
+      >
+        {manual ? "Ocultar chave" : "Não consegue escanear?"}
+      </button>
+      <div id="manual-setup" hidden={!manual}>
+        {manual && (
+          <>
+            <p>
+              No Google Authenticator, toque em <strong>+</strong> e escolha
+              inserir uma chave. Use o nome ORUVI Admin e selecione a opção
+              baseada em tempo.
+            </p>
+            <code dir="ltr">{setupKey}</code>
+            <button
+              type="button"
+              className="secondary"
+              onClick={copy}
+              disabled={busy}
+            >
+              <Copy size={17} />
+              Copiar chave
+            </button>
+            <p role="status">{feedback}</p>
+            <p>
+              Não compartilhe esta chave. Depois de colar, copie o código de
+              seis dígitos para substituir a chave na área de transferência.
+            </p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
 export function Login() {
   const [screen, go] = useState<Screen>("login"),
     [data, setData] = useState<Decision>();
@@ -214,12 +309,8 @@ export function Login() {
             </div>
           </>
         )}
-        {verify && screen === "enroll" && (
-          <img
-            className="qr"
-            src={data?.qr}
-            alt="QR Code para vincular o aplicativo autenticador"
-          />
+        {verify && screen === "enroll" && data && (
+          <Setup data={data} busy={busy} />
         )}
         {(verify || recovering) && (
           <>

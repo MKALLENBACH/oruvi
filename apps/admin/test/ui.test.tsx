@@ -210,3 +210,34 @@ it("CT-002-004/019 operator decision, passive check and logout", async () => {
   await click("Sair deste dispositivo");
   expect(navigate).toHaveBeenCalledWith("/");
 });
+
+it("CT-002-019 manual setup is opt-in, supports copy and clears on cancel", async () => {
+  const { next } = mock();
+  const writeText = vi
+    .fn()
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error("blocked"));
+  const spy = vi
+    .spyOn(window, "navigator", "get")
+    .mockReturnValue({ clipboard: { writeText } } as unknown as Navigator);
+  render(<Login />);
+  next({
+    step: "enroll",
+    qr: "synthetic",
+    setupKey: "JBSWY3DPEHPK3PXP",
+    account: "test@example.invalid",
+  });
+  await submit();
+  expect(screen.queryByText("JBSWY3DPEHPK3PXP")).toBeNull();
+  expect(button("Abrir no autenticador")).toBeTruthy();
+  await click("Não consegue escanear?");
+  await click("Copiar chave");
+  expect(writeText).toHaveBeenCalledWith("JBSWY3DPEHPK3PXP");
+  expect(screen.getByRole("status").textContent).toContain("Chave copiada");
+  await click("Copiar chave");
+  expect(screen.getByRole("status").textContent).toContain("Selecione");
+  next({ step: "signedOut" });
+  await click("Cancelar");
+  expect(screen.queryByText("JBSWY3DPEHPK3PXP")).toBeNull();
+  spy.mockRestore();
+});

@@ -233,3 +233,23 @@ As referências foram `Login ORUVI com cidade em movimento.png` e `ORUVI-Admin-C
 3. Com contas sintéticas provisionadas e um segundo administrador autorizado, validar no localhost conectado ao DEV a leitura do QR por aplicativo real, a confirmação TOTP, a renovação, a troca do fator e a revogação. Testar recusa e confirmação da identidade por canal independente. Interrupção durante a troca pode exigir nova assistência.
 4. Repetir os testes de entrada, seleção e cancelamento em três perfis, saídas, relógios e progressão. Verificar auditoria e expurgo com o responsável autorizado. A verificação local usou dados controlados, sem esperar 180 dias reais.
 5. Comparar as capturas com as referências, validar toque, teclado, leitor de tela e temas em aparelhos físicos. Registrar QA e decisão humana separadamente. Nenhuma homologação foi realizada pelo implementador.
+
+## Diagnóstico de TLS no DEV privado em 31/12/2026
+
+O POST de autenticação retornou 503. A função registrou `SELF_SIGNED_CERT_IN_CHAIN` na transação. O cliente do pooler passou a confiar na CA pública indicada em Database Settings, com validação da cadeia e do hostname. A conexão direta e a local foram preservadas.
+
+Antes do ajuste, três verificações falharam. Depois, `pnpm test:admin` passou em 84 testes com 92,56% de cobertura de linhas. Passaram também `pnpm typecheck`, `pnpm lint` e `pnpm test:admin:netlify`. O resultado da validação de login e TOTP consta na seção de repetição do primeiro acesso.
+
+## Vinculação no mesmo celular em 31/12/2026
+
+O primeiro acesso e a revinculação oferecem abertura por otpauth no celular, QR e chave manual com cópia explícita. A chave fica apenas na resposta de vinculação e na memória da tela até a mudança de etapa. A cópia usa a área de transferência do aparelho. A confirmação de seis dígitos segue obrigatória. O fluxo com apenas QR é preservado se o provedor omitir a chave.
+
+O teste de interface falhou antes do ajuste por ausência do botão. Depois, passaram os 85 testes do Admin (92,11% de linhas), tipagem, lint e build OpenNext. Em Chromium com respostas sintéticas, passaram os testes de QR, cópia, largura e cancelamento em 320, 390 e 1280 px. O TOTP real foi confirmado posteriormente. A abertura direta do app nativo no iPhone não foi confirmada separadamente.
+
+## Repetição do primeiro acesso em 31/12/2026
+
+O Auth real aceitou a senha e respondeu 422 com `mfa_factor_name_conflict` ao repetir uma vinculação interrompida. A outra conta concluiu o TOTP e chegou ao painel pelo Safari no iPhone.
+
+Cada tentativa inicial agora tem um nome exclusivo. Depois de gerar a nova vinculação, o Admin descarta as tentativas anteriores de inscrição da conta. Falhas de criação do fator não contam como senha incorreta. Nenhum fator foi removido diretamente.
+
+Os dois testes de regressão falharam antes e passaram após o ajuste. `pnpm test:admin` passou em 87 testes com cobertura de linhas de 92,16%. Passaram também `pnpm typecheck`, `pnpm lint`, `pnpm test:admin:netlify` e a simulação em Chromium com larguras de 320, 390 e 1280 px. O responsável repetiu o primeiro acesso interrompido em DEV e confirmou o sucesso. A consulta de conferência encontrou um fator TOTP verificado e um evento de sucesso em cada uma das duas contas sintéticas. A validação cobre o login e a vinculação inicial, sem atestar os demais cenários de recuperação e sessão.

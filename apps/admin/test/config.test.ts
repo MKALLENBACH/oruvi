@@ -1,3 +1,4 @@
+import { X509Certificate } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import postgres from "postgres";
@@ -99,12 +100,24 @@ it("binds the shared transaction endpoint to the independently confirmed host an
     user: "runtime." + ref,
     password: "synthetic@test",
     database: "postgres",
-    ssl: "verify-full",
+    ssl: { ca: expect.any(String), rejectUnauthorized: true, servername: host },
     prepare: false,
     max: 1,
     idle_timeout: 5,
     connect_timeout: 5,
   });
+});
+
+it("pins the dashboard CA only for the pooler and keeps hostname verification", () => {
+  const { ssl } = adminConfig(env).database;
+  if (!ssl || typeof ssl !== "object" || !("ca" in ssl))
+    throw new Error("Missing pooler CA");
+  const certificate = new X509Certificate(String(ssl.ca));
+  expect(certificate.ca).toBe(true);
+  expect(certificate.fingerprint256).toBe(
+    "80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA",
+  );
+  expect(ssl).not.toHaveProperty("checkServerIdentity");
 });
 
 it.each([
@@ -224,7 +237,15 @@ it("keeps a single warm pool without purge or timers, strips IP and protects coo
   await request();
   expect(postgres).toHaveBeenCalledTimes(1);
   expect(postgres).toHaveBeenCalledWith(
-    expect.objectContaining({ max: 1, prepare: false, ssl: "verify-full" }),
+    expect.objectContaining({
+      max: 1,
+      prepare: false,
+      ssl: {
+        ca: expect.any(String),
+        rejectUnauthorized: true,
+        servername: host,
+      },
+    }),
   );
   expect(dispatch).toHaveBeenCalledTimes(2);
   expect(interval).not.toHaveBeenCalled();

@@ -52,10 +52,13 @@ it("CT-002-001/019 GoTrue HTTP adapter enrolls, challenges, refreshes and checks
   reply(payload);
   const login = await auth.login(email, "example");
   expect(login.user.factor).toBe(factor);
-  reply({ id: factor, totp: { qr_code: "<svg/>" } });
-  expect((await auth.enroll(login.token)).qr).toContain(
-    "data:image/svg+xml;base64",
-  );
+  reply({
+    id: factor,
+    totp: { qr_code: "<svg/>", secret: "JBSWY3DPEHPK3PXP" },
+  });
+  const enrolled = await auth.enroll(login.token);
+  expect(enrolled.setupKey).toBe("JBSWY3DPEHPK3PXP");
+  expect(enrolled.qr).toContain("data:image/svg+xml;base64");
   reply({ id: randomUUID() });
   reply(payload);
   const token = await auth.verify(login.token, factor, "123456");
@@ -201,4 +204,14 @@ it("CT-002-024 strips untrusted IP, limits agent and uses secure host cookies", 
     (await request("https://example.invalid", { action: "check" })).status,
   ).toBe(503);
   vi.unstubAllEnvs();
+});
+
+it("CT-002-019 enrollment errors are not bad credentials", async () => {
+  const { auth, reply } = fixture();
+  reply(payload);
+  const { token } = await auth.login(email, "x");
+  reply({ error_code: "mfa_factor_name_conflict" }, 422);
+  await expect(auth.enroll(token, "example")).rejects.toThrow(
+    "Auth unavailable",
+  );
 });
