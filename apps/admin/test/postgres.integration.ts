@@ -19,7 +19,7 @@ assert.equal(new URL(url).username, "admin_test");
 const sql = postgres(url, { max: 8, prepare: false });
 const key = process.env.ADMIN_STATE_KEY!;
 const user = {
-  id: randomUUID(),
+  id: "00000000-0000-4000-8000-000000000011",
   email: "atomic@example.invalid",
   assist: false,
   factor: undefined as string | undefined,
@@ -174,8 +174,8 @@ async function contracts() {
   // Fail the second transaction after Auth enrollment but before local commit.
   const broken: Store = {
     run(account, meta, fn) {
-      return store.run(account, meta, async (state, audit) => {
-        const result = await fn(state, audit);
+      return store.run(account, meta, async (state, audit, access) => {
+        const result = await fn(state, audit, access);
         if (result.body.step === "enroll")
           throw new Error("simulated interruption");
         return result;

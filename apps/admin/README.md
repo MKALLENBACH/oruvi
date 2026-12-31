@@ -1,6 +1,6 @@
-# ORUVI Admin · US-002-001
+# ORUVI Admin · US-002-001 e TS-002-002
 
-O servidor Next.js controla a entrada e a rota `/painel`. A aplicação não tem cadastro, recuperação de senha por e-mail, concessão de perfis ou telas operacionais. Não publique o login no GitHub Pages. A validação local continua disponível. O responsável autorizou antecipar a preparação da homologação privada na Netlify, mantendo o Supabase DEV.
+O servidor Next.js controla a entrada e as rotas `/painel` e `/painel/prova`. A aplicação não tem cadastro, recuperação de senha por e-mail, editor de perfis ou telas comerciais. Não publique o login no GitHub Pages. A validação local continua disponível. O responsável autorizou antecipar a preparação da homologação privada na Netlify, mantendo o Supabase DEV.
 
 ## Execução isolada
 
@@ -21,7 +21,35 @@ A [migração do Admin](../../supabase/migrations/20261229200017_admin_auth.sql)
 
 Antes do uso remoto, o operador autorizado deve provisionar um login PostgreSQL exclusivo, com `NOINHERIT`, sem privilégios administrativos, sem acesso direto às tabelas e com permissão para assumir apenas `oruvi_admin_auth`. Validar os privilégios efetivos do login fora e dentro da transação. O papel permite ler e atualizar estado e inserir auditoria. A leitura da auditoria fica com o responsável autorizado pelo banco. Nunca use a senha da conta do painel para essa conexão.
 
-Antes do primeiro teste com o serviço, valide privacidade e confirme TOTP e os limites do Auth com o responsável. O operador deve preparar duas contas sintéticas com `app_metadata.oruvi_admin = true`. Apenas a segunda pode ter `app_metadata.oruvi_recovery = true` para validar a identidade do primeiro administrador. Use Google Authenticator. Somente metadados definidos pelo administrador do Auth podem habilitar o acesso. A verificação específica de perfis e organizações das #15 e #16 segue fora desta história.
+Antes do primeiro teste com o serviço, valide privacidade e confirme TOTP e os limites do Auth com o responsável. A #14 exige `app_metadata.oruvi_admin = true` na identidade verificada pelo provedor. A #15 exige também vínculo ativo. O indicador legado `oruvi_recovery` não autoriza decisões. O piloto começa com um Super Admin. Para testar a contingência, use outra identidade sintética com MFA próprio e conceda explicitamente o segundo vínculo. Use Google Authenticator.
+
+## Autorização por perfil
+
+A [migração da #15](../../supabase/migrations/20261231155104_role_access.sql) está **pendente de autorização e aplicação remota**. Não publique esta versão sobre a estrutura anterior. A migração cria o esquema privado `admin_access`, adiciona a referência de identidade a `admin_auth.accounts` e amplia o expurgo de 180 dias sem alterar o agendamento. Nenhuma conta, permissão pessoal ou linha de prova é criada automaticamente.
+
+O catálogo v1 segue a [matriz aprovada](../../docs/backlog/MVP-0/EP-002/TS-002-002/STORY.md). Os vínculos ativos delimitam ação, organização, cidades ou alcance nacional. Um vínculo nacional não atravessa organizações. Apenas Super Admin é global. Cada linha e campo exige um vínculo completo. As projeções combinam somente os perfis válidos para aquela linha. A aplicação nunca retorna titular, comercial atribuído ou metadados de autorização. Valores monetários são inteiros em centavos.
+
+### Provisão e fronteira de confiança
+
+1. Em ambiente isolado, confirme a identidade UUID do primeiro responsável por procedimento independente. A função `admin_access.bootstrap` é de uso exclusivo do operador do banco, uma vez por instalação. Ela registra o operador, titular, vínculo, horário e perfil. O login técnico da aplicação não pode executá-la.
+2. O servidor calcula duas provas separadas por finalidade a partir da chave binária de estado e do UUID normalizado. A função `provisioningHashes` em [access.ts](src/access.ts) produz somente os verificadores para os parâmetros binários de bootstrap. Em futuras operações autorizadas, use parâmetros vinculados por canal de servidor protegido. Não imprima chaves, provas ou verificadores. Para rotacionar a chave de estado também será necessário migrar esses verificadores.
+3. Para reproduzir a prova sem segredos reais, execute `pnpm build:admin` e `pnpm test:admin:integration`. O [ensaio isolado](../../scripts/test_access.py) reproduz o bootstrap, cria vínculos e registros sintéticos e usa o mesmo papel da aplicação. O teste depende do PostgreSQL descartável e de um simulador local do Auth. Não execute esse script contra a nuvem.
+4. O papel `oruvi_admin_auth` usa funções restritas. Não pode selecionar a tabela de recursos nem modificar diretamente os vínculos. A função de projeção roda como `oruvi_access_projection`, sem login, sem propriedade da tabela e sem bypass de RLS. A própria função substitui o contexto de identidade e o restaura na saída. O único privilégio de atualização na tabela é na coluna `tracking`. O runtime precisa proteger seu processo e a chave de estado. Como na #14, a validação de MFA no provedor pertence ao servidor confiável.
+
+### Contrato de servidor
+
+As ações usam `POST /api/auth`, JSON estrito, origem exata e os dois cookies da #14. A operação recebe a identidade da sessão validada com AAL2. Erros de recurso distinguem sessão ausente ou expirada (401), negativa (403) e indisponibilidade (503). A página SSR aceita apenas o filtro opcional `id` UUID. O acompanhamento sintético usa `pending` e `reviewed`. Listagem e consulta individual usam a mesma projeção.
+
+| Ação | Entrada | Controle |
+|---|---|---|
+| `proof` | `resource` UUID opcional | Retorna as linhas permitidas e o indicador de edição. Sem acesso, não retorna linhas nem detalhes. |
+| `track` | `resource`, `tracking` | Somente Super Admin, Administrador ou Operações com alcance. Alterações mistas são recusadas integralmente. |
+| `change` | `code` e `change` | Somente Super Admin ativo, com novo desafio TOTP por operação. Código do login e confirmações recentes não podem ser repetidos. |
+| `approve`, `deny` | E-mail e referência da tentativa | Somente outro Super Admin ativo. Conferir a identidade por canal independente. A aprovação ainda exige vinculação e TOTP do solicitante. |
+
+O comando de mudança identifica o destinatário por `subject`. Para `kind=assign`, forneça `link` UUID, `profile`, `organization`, `cities` e `national`. O mesmo vínculo pode ser substituído sem mudar o destinatário. Use organização nula, lista vazia e alcance nacional falso para Super Admin. Nos demais perfis, use organização e lista não vazia de cidades ou alcance nacional explícito com lista vazia. Para `remove` e `suspend`, informe o vínculo. Para `disable` e `enable`, apenas o destinatário. Não há editor nem permissões individuais.
+
+O servidor bloqueia as contas em ordem estável e reconsulta o vínculo em cada pedido. Alterar o perfil preserva as sessões. Desativar incrementa a geração de autorização, invalida sessões e tentativas anteriores e preserva o histórico. O servidor também solicita revogação global ao provedor após o commit quando dispõe de token. Falha externa não desfaz o bloqueio local. Um Super Admin sem segundo titular não pode decidir a própria recuperação. Seus códigos individuais permanecem disponíveis.
 
 Configure as variáveis apenas no processo do servidor. Não use prefixo público, não registre valores e não os envie no chat.
 

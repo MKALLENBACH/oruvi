@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { handle, newDevice, cookieNames } from "../../../src/server";
 import { absolute } from "../../../src/auth";
+import { accessInput } from "../../../src/access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +11,7 @@ const headers = {
   "Netlify-CDN-Cache-Control": "no-store",
 };
 
-const schema = z
+const auth = z
   .object({
     action: z.enum([
       "login",
@@ -36,6 +37,7 @@ const schema = z
     choice: z.uuid().optional(),
   })
   .strict();
+const schema = z.union([auth, accessInput]);
 export async function POST(request: NextRequest) {
   const denied = () =>
     NextResponse.json({ step: "denied" }, { status: 403, headers });
@@ -63,8 +65,24 @@ export async function POST(request: NextRequest) {
     request.cookies.get(names.auth)?.value,
     device,
   );
+  const protectedAction = [
+    "proof",
+    "track",
+    "change",
+    "approve",
+    "deny",
+    "check",
+    "touch",
+  ].includes(parsed.data.action);
   const response = NextResponse.json(result.body, {
-    status: result.body.step === "unavailable" ? 503 : 200,
+    status:
+      result.body.step === "unavailable"
+        ? 503
+        : protectedAction && result.body.step === "denied"
+          ? 403
+          : protectedAction && result.body.step === "expired"
+            ? 401
+            : 200,
     headers,
   });
   const options = {

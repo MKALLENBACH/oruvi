@@ -34,6 +34,9 @@ export function Panel({ session }: { session: Decision }) {
     <section className="content">
       <h1>Painel administrativo</h1>
       <p className="subtitle">Sessão ativa em {session.label}</p>
+      <a className="secondary" href="/painel/prova">
+        Consultar acompanhamento
+      </a>
       <button
         disabled={busy}
         className="primary"

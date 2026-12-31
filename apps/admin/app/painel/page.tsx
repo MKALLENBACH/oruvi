@@ -17,6 +17,7 @@ export default async function Page() {
     cookie,
     device,
   );
+  if (body.step === "denied") return <p role="alert">Acesso negado.</p>;
   if (body.step !== "panel")
     redirect(
       body.step === "unavailable" ? "/?status=unavailable" : "/?status=expired",

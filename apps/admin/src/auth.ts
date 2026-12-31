@@ -1,4 +1,10 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import {
+  accessInput,
+  type Access,
+  type Change,
+  type Resource,
+} from "./access.ts";
 
 export const minute = 60_000,
   idle = 30 * minute,
@@ -57,6 +63,8 @@ type Attempt = Grant & {
 };
 export type Account = {
   id?: string;
+  epoch?: number;
+  confirmations?: { proof: string; at: number }[];
   factor?: string;
   recovery?: { name: string; candidate?: string };
   failures: number;
@@ -100,13 +108,20 @@ export type Decision = {
   remaining?: number;
   retryRecovery?: boolean;
   label?: string;
+  resources?: Resource[];
 };
 export type Result = { body: Decision; cookie?: string };
 export type Store = {
   run(
     key: string,
     meta: Metadata,
-    fn: (state: Account, audit: (event: Outcome) => void) => Promise<Result>,
+    fn: (
+      state: Account,
+      audit: (event: Outcome) => void,
+      access: Access,
+      related?: Account,
+    ) => Promise<Result>,
+    related?: { key?: string; subject?: string },
   ): Promise<Result>;
 };
 export type Input = {
@@ -116,12 +131,29 @@ export type Input = {
   code?: string;
   choice?: string;
   ticket?: string;
+  change?: Change;
+  resource?: string;
+  tracking?: "pending" | "reviewed";
 };
 export type Context = { cookie?: string; device: string; meta: Metadata };
 const random = () => randomBytes(32).toString("hex");
 const denied: Result = { body: { step: "denied" } },
   expired: Result = { body: { step: "expired" }, cookie: "" };
 const ttl = 10 * minute;
+
+function terminate(state: Account) {
+  const token = state.sessions[0]?.token ?? state.attempts[0]?.token;
+  state.sessions = [];
+  state.attempts = [];
+  return token;
+}
+async function synchronize(state: Account, access: Access) {
+  if (!state.id) return true;
+  const status = await access.status(state.id);
+  if (!status.active || (state.epoch ?? 0) !== status.epoch) terminate(state);
+  state.epoch = status.epoch;
+  return status.active;
+}
 
 function prune(state: Account, now: number, audit: (event: Outcome) => void) {
   if (now - state.lastFailure >= 24 * 60 * minute) {
@@ -159,6 +191,10 @@ export function makeAuth(
   const accountKey = (email: string) =>
     hash("account", email.trim().toLowerCase());
   async function dispatch(input: Input, context: Context): Promise<Result> {
+    const operation = ["change", "proof", "track"].includes(input.action)
+      ? accessInput.safeParse(input)
+      : undefined;
+    if (operation && !operation.success) return denied;
     const { device, meta } = context;
     const { action, code = "", choice = "", ticket = "" } = input;
     const email = input.email?.trim().toLowerCase() ?? "";
@@ -168,6 +204,14 @@ export function makeAuth(
     const proof = hash("proof", handle);
     const deviceKey = hash("device", device);
     const label = meta.device + " · " + meta.browser;
+    const decision = action === "approve" || action === "deny";
+    const related =
+      decision && email && ticket && accountKey(email) !== key
+        ? { key: accountKey(email) }
+        : action === "change" && input.change?.kind === "disable"
+          ? { subject: input.change.subject }
+          : undefined;
+    let revokeAfterCommit: Token | undefined;
     function issue(item: Grant, body: Decision): Result {
       const nonce = random();
       item.proof = hash("proof", nonce);
@@ -176,8 +220,17 @@ export function makeAuth(
     const response = await store.run(
       key,
       meta,
-      async (state, audit): Promise<Result> => {
+      async (state, audit, access, target): Promise<Result> => {
+        if (!(await synchronize(state, access)))
+          return action === "login" ? denied : expired;
         let now = clock();
+        const confirmation = () => hash("confirmation", code);
+        function recordConfirmation() {
+          state.confirmations = (state.confirmations ?? []).filter(
+            (c) => now - c.at < 2 * minute,
+          );
+          state.confirmations.push({ proof: confirmation(), at: now });
+        }
         prune(state, now, audit);
         const session = state.sessions.find(
           (item) => item.proof === proof && item.device === deviceKey,
@@ -255,8 +308,7 @@ export function makeAuth(
             return { body: { step: "signedOut" }, cookie: "" };
           }
           if (action === "logoutAll" && session) {
-            state.sessions = [];
-            state.attempts = [];
+            terminate(state);
             audit("logout_all");
             await provider
               .revoke(session.token, true)
@@ -271,28 +323,118 @@ export function makeAuth(
                 .catch(() => audit("unavailable"));
             return { body: { step: "signedOut" }, cookie: "" };
           }
-          if (["check", "touch", "approve", "deny"].includes(action)) {
-            if (!session) return expired;
+          if (
+            [
+              "check",
+              "touch",
+              "approve",
+              "deny",
+              "proof",
+              "track",
+              "change",
+            ].includes(action)
+          ) {
+            // A denied resource probe must not clear a pending MFA cookie.
+            if (!session)
+              return attempt ? { body: { step: "expired" } } : expired;
             const identity = await authorize(session);
             now = clock();
             prune(state, now, audit);
             if (!state.sessions.includes(session)) return expired;
+            const rights = await access.status(identity.id);
+            if (!rights.active || rights.epoch !== (state.epoch ?? 0))
+              return expired;
+            if (!rights.member) return denied;
             if (action === "touch") session.last = now;
-            if (action === "approve" || action === "deny") {
+            if (decision) {
               if (
-                !identity.assist ||
-                !email ||
+                !rights.superAdmin ||
+                !target?.id ||
+                target.id === identity.id ||
                 !ticket ||
-                accountKey(email) === key
+                !(await synchronize(target, access))
               )
                 return denied;
-              return { body: { step: "approved" } };
+              const request = target.attempts.find(
+                (item) =>
+                  item.phase === "recover" &&
+                  item.ticket === ticket &&
+                  item.approved === undefined &&
+                  now - item.start < ttl,
+              );
+              const approved = action === "approve";
+              if (
+                !request ||
+                !(await access.decide(
+                  identity.id,
+                  rights.epoch,
+                  target.id,
+                  approved,
+                ))
+              )
+                return denied;
+              request.approved = approved;
+              audit(approved ? "approved" : "denied");
+              return { body: { step: "done" } };
+            }
+            if (operation?.data.action === "change") {
+              const command = operation.data.change;
+              if (
+                !rights.superAdmin ||
+                state.blockedUntil > now ||
+                !state.factor
+              )
+                return denied;
+              if (
+                state.confirmations?.some(
+                  (c) => now - c.at < 2 * minute && c.proof === confirmation(),
+                )
+              )
+                return denied;
+              try {
+                session.token = await provider.verify(
+                  session.token,
+                  state.factor,
+                  code,
+                );
+              } catch (error) {
+                if (error instanceof Invalid)
+                  return fail(state, clock(), audit);
+                throw error;
+              }
+              await authorize(session);
+              now = clock();
+              prune(state, now, audit);
+              if (!state.sessions.includes(session)) return expired;
+              recordConfirmation();
+              if (!(await access.change(identity.id, rights.epoch, command)))
+                return denied;
+              if (command.kind === "disable") {
+                const other = command.subject === identity.id ? state : target;
+                if (other?.id === command.subject)
+                  revokeAfterCommit = terminate(other);
+                audit("logout_all");
+              }
+              return { body: { step: "done" } };
+            }
+            let resources: Resource[] | undefined;
+            if (operation) {
+              resources = await access.proof(
+                identity.id,
+                rights.epoch,
+                operation.data.resource,
+                operation.data.action === "track"
+                  ? operation.data.tracking
+                  : undefined,
+              );
+              if (!resources.length) return denied;
             }
             return {
               body: {
                 step: "panel",
                 label: session.label,
-                assist: identity.assist,
+                assist: rights.superAdmin,
+                resources,
                 remaining:
                   Math.min(session.last + idle, session.start + absolute) - now,
               },
@@ -337,6 +479,7 @@ export function makeAuth(
             )
               throw new Invalid();
             state.id = user.id;
+            if (!(await synchronize(state, access))) return denied;
             const item: Attempt = {
               proof: "",
               start: clock(),
@@ -398,6 +541,7 @@ export function makeAuth(
               attempt.factor === state.recovery?.candidate;
             attempt.token = token;
             attempt.start = now;
+            recordConfirmation();
             state.failures = state.lastFailure = state.blockedUntil = 0;
             state.factor = attempt.factor;
             let codes: string[] | undefined;
@@ -462,11 +606,15 @@ export function makeAuth(
           return { body: { step: "unavailable" } };
         }
       },
+      related,
     );
+    if (revokeAfterCommit)
+      await provider.revoke(revokeAfterCommit, true).catch(() => undefined);
     if (action === "recover" && response.body.step === "resume") {
       // Reacquire the same row after commit. Cancellation or another proof
       // can supersede this request between the two transactions.
-      return store.run(key, meta, async (state, audit) => {
+      return store.run(key, meta, async (state, audit, access) => {
+        if (!(await synchronize(state, access))) return expired;
         prune(state, clock(), audit);
         const attempt = state.attempts.find(
           (a) =>
@@ -530,22 +678,6 @@ export function makeAuth(
           audit("unavailable");
           return { body: { step: "unavailable", retryRecovery: true } };
         }
-      });
-    }
-    // Never hold two account locks at once. A ticket is bound to a password-verified attempt.
-    if (response.body.step === "approved") {
-      return store.run(accountKey(email), meta, async (target, audit) => {
-        prune(target, clock(), audit);
-        const request = target.attempts.find(
-          (item) =>
-            item.phase === "recover" &&
-            item.ticket === ticket &&
-            item.approved === undefined,
-        );
-        if (!request) return denied;
-        request.approved = action === "approve";
-        audit(request.approved ? "approved" : "denied");
-        return { body: { step: "done" } };
       });
     }
     return response;

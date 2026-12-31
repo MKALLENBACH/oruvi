@@ -1,5 +1,6 @@
 import { describe, it, vi, expect, afterEach } from "vitest";
 import Private from "../app/painel/page";
+import ProofPage from "../app/painel/prova/page";
 import { handle } from "../src/server";
 import { send } from "../app/request";
 import { cookies } from "next/headers";
@@ -26,7 +27,46 @@ describe("server page", () => {
       get: () => undefined,
     } as unknown as Awaited<ReturnType<typeof cookies>>);
     await expect(Private()).rejects.toThrow("redirect /");
+    await expect(
+      ProofPage({ searchParams: Promise.resolve({}) }),
+    ).rejects.toThrow("redirect /");
     expect(handle).not.toHaveBeenCalled();
+  });
+  it("CT-002-009/010 distinguishes forbidden, expired, unavailable and authorized proof pages", async () => {
+    vi.mocked(cookies).mockResolvedValue({
+      get: (name: string) => ({ value: name }),
+    } as unknown as Awaited<ReturnType<typeof cookies>>);
+    const page = (params = {}) =>
+      ProofPage({ searchParams: Promise.resolve(params) });
+    expect((await page({ profile: "super_admin" })).props.children).toBe(
+      "Acesso negado.",
+    );
+    expect(handle).not.toHaveBeenCalled();
+    vi.mocked(handle).mockResolvedValue({ body: { step: "denied" } });
+    for (const view of [await Private(), await page()])
+      expect(view.props.children).toBe("Acesso negado.");
+    vi.mocked(handle).mockResolvedValue({ body: { step: "expired" } });
+    await expect(page()).rejects.toThrow("redirect /?status=expired");
+    vi.mocked(handle).mockResolvedValue({ body: { step: "unavailable" } });
+    expect((await page()).props.children).toContain("indisponível");
+    const id = "00000000-0000-4000-8000-000000000101";
+    const row = {
+      id,
+      organization: id,
+      city: "Canoas",
+      editable: false,
+      label: "Prova",
+    };
+    vi.mocked(handle).mockResolvedValue({
+      body: { step: "panel", resources: [row], remaining: 1000 },
+    });
+    expect((await page({ id })).props.records).toEqual([row]);
+    expect(handle).toHaveBeenLastCalledWith(
+      { action: "proof", resource: id },
+      expect.any(Headers),
+      "auth",
+      "device",
+    );
   });
   it.each(["expired", "unavailable", "panel"] as const)(
     "CT-002-001/005/006 %s requires a confirmed session",

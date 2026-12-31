@@ -107,6 +107,7 @@ try {
   );
   for (const [route, file] of [
     ["/painel", "painel/page.js"],
+    ["/painel/prova", "painel/prova/page.js"],
     ["/api/auth", "api/auth/route.js"],
   ]) {
     assert(

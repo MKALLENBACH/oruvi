@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 from psycopg import sql
 from test_supabase import cluster, migrate_and_seed, SUPABASE, require
+from test_access import verify, verify_audit
 
 
 def integration():
@@ -39,9 +40,11 @@ def integration():
                        "ADMIN_DB_URL": f"postgres://admin_test:{password}@127.0.0.1:{db.info.port}/first_db",
                        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_synthetic",
                        "ADMIN_AUTH_SECRET": "sb_secret_synthetic", "NEXT_TELEMETRY_DISABLED": "1"}
+                verify(db, env)
                 for task in ("test:db", "test:browser"):
                     subprocess.run([shutil.which("pnpm"), "--filter", "@oruvi/admin", task],
                                    check=True, env=env, timeout=420)
+                verify_audit(db)
                 records = db.execute("select distinct outcome from admin_auth.audit").fetchall()
                 require({"failure","success","blocked","logout","logout_all","recovery"} <=
                         {row[0] for row in records}, "Audit event missing")
