@@ -52,13 +52,39 @@ def verify(db, env):
                               (proof(i) if i else None, uid(record) if record else None, value))
             return [r[0]["fields"] for r in rows]
 
+    def identity(i):
+        db.execute("""insert into auth.users(id,email,email_confirmed_at,encrypted_password,raw_app_meta_data)
+                      values(%s,%s,now(),'synthetic','{"oruvi_admin":true}')""",
+                   (uid(i), f"role{i}@example.invalid"))
+        db.execute("insert into auth.mfa_factors(user_id,factor_type,status) values(%s,'totp','verified')",
+                   (uid(i),))
+
+    for i in range(1, 20):
+        identity(i)
+    for absent in (21, 22):
+        if absent == 22:
+            identity(absent)
+            db.execute("""update auth.users set raw_app_meta_data='{}',raw_user_meta_data='{"oruvi_admin":true}'
+                          where id=%s""", (uid(absent),))
+        try:
+            with db.transaction(force_rollback=True):
+                db.execute("select admin_access.bootstrap(%s,%s,%s)", (uid(absent), *hashes(absent)))
+        except psycopg.errors.CheckViolation:
+            continue
+        raise AssertionError("REV-001: bootstrap accepted an ineligible identity")
+    # Explicit first provision must still allow the initial QR enrollment.
+    db.execute("delete from auth.mfa_factors where user_id=%s", (uid(1),))
     db.execute("select admin_access.bootstrap(%s,%s,%s)", (uid(1), *hashes(1)))
+    db.execute("insert into auth.mfa_factors(user_id,factor_type,status) values(%s,'totp','verified')",
+               (uid(1),))
     first = str(db.execute("select id from admin_access.memberships").fetchone()[0])
     require(db.execute("select count(*) from admin_access.people").fetchone()[0] == 1, "Implicit account")
     for role in ("anon", "authenticated", "admin_test", "oruvi_admin_auth"):
         require(not db.execute("select has_table_privilege(%s,'admin_access.resources','SELECT')",
                                (role,)).fetchone()[0], "Raw table exposed")
-    for statement in ("select * from admin_access.resources",
+    for statement in ("select * from admin_access.resources", "select id from auth.users",
+                      "select id from auth.mfa_factors", "select admin_access.eligible(null,false)",
+                      "select admin_access.bootstrap(null,null,null)",
                       "select transfer_cents from admin_access.resources",
                       "select * from admin_access.people",
                       "select * from admin_access.audit",
@@ -130,9 +156,46 @@ def verify(db, env):
     def remove(i,link):
         return dict(kind="remove",subject=uid(i),link=link)
 
-    for command in (remove(1,first),dict(kind="disable",subject=uid(1)),
-                    dict(kind="suspend",subject=uid(1),link=first),grant(1,"auditor",link=first)):
+    losses = (remove(1,first),dict(kind="disable",subject=uid(1)),
+              dict(kind="suspend",subject=uid(1),link=first),grant(1,"auditor",link=first))
+    for command in losses:
         require(not change(1,command), "Last active administrator lost")
+    # Invalidate an already assigned user outside the access catalog, as Auth can do.
+    for absent in (21, 22):
+        require(not change(1,grant(absent,"super_admin")), "Ineligible grant accepted")
+    require(not db.execute("select from admin_access.people where id in (%s,%s)",
+                           (uid(21),uid(22))).fetchall(), "Rejected assignment created a person")
+    require(change(1, grant(19, "super_admin", link=uid(519))), "Missing test contingency")
+    before = db.execute("select count(*) from admin_access.audit").fetchone()
+    db.execute("delete from auth.users where id=%s", (uid(19),))
+    for command in losses:
+        require(not change(1,command), "REV-001: missing Auth identity counted as the last administrator")
+    require(not read(19,101) and not change(19,grant(8,"support")), "Orphan retained access")
+    identity(19)
+    for invalid in ('{"oruvi_admin":false}', '{"oruvi_admin":"true"}', '{}', None):
+        db.execute("update auth.users set raw_app_meta_data=%s where id=%s", (invalid,uid(19)))
+        require(not change(1,losses[0]), "Invalid Auth metadata counted as contingency")
+    db.execute("""update auth.users set raw_app_meta_data='{"oruvi_admin":true}' where id=%s""", (uid(19),))
+    for column, value in (("deleted_at","now()"), ("banned_until","now()+interval '1 day'"),
+                          ("is_anonymous","true"), ("is_sso_user","true"), ("email","''"),
+                          ("email_confirmed_at","null"), ("encrypted_password","null")):
+        db.execute(f"update auth.users set {column}={value} where id=%s", (uid(19),))
+        require(not change(1,losses[1]), "Ineligible identity counted: " + column)
+        db.execute("delete from auth.users where id=%s", (uid(19),))
+        identity(19)
+    db.execute("delete from auth.mfa_factors where user_id=%s", (uid(19),))
+    require(not change(1,losses[2]), "Contingency without MFA")
+    for factor in (("totp","unverified"), ("phone","verified")):
+        db.execute("insert into auth.mfa_factors(user_id,factor_type,status) values(%s,%s,%s)",
+                   (uid(19),*factor))
+        require(not change(1,losses[2]), "Contingency without verified TOTP")
+    db.execute("""insert into auth.mfa_factors(user_id,factor_type,status)
+                  select %s,'totp','verified' from generate_series(1,2)""", (uid(19),))
+    require(not change(1,losses[3]), "Ambiguous TOTP counted as contingency")
+    require(before == db.execute("select count(*) from admin_access.audit").fetchone(),
+            "Denied commands produced success audit")
+    require(change(1,remove(19,uid(519))), "Cannot remove test contingency")
+    print("TS-002-002 REV-001 OK, explicit bootstrap, missing or ineligible Auth and TOTP, rollback and isolation")
     require(change(1,grant(14,"super_admin")), "Contingency administrator missing")
     barrier = Barrier(2)
     with ThreadPoolExecutor(max_workers=2) as executor:
@@ -148,6 +211,11 @@ def verify(db, env):
 
 
 def verify_audit(db):
+    for i in (8, 13):
+        outcomes = db.execute("select outcome from admin_auth.audit where account_id=%s", (uid(i),)).fetchall()
+        require(outcomes == [("denied",)], "Unlinked or suspended account admitted")
+    require(db.execute("select count(*) from admin_auth.audit where account_id=%s and outcome='logout'",
+                       (uid(5),)).fetchone()[0] == 2, "Missing logout during suspension")
     rows = db.execute("""select event_at,actor,operation,resource,before_value,after_value
                          from admin_access.audit order by event_at""").fetchall()
     events = set()

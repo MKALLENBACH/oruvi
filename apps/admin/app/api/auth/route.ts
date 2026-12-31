@@ -78,7 +78,9 @@ export async function POST(request: NextRequest) {
     status:
       result.body.step === "unavailable"
         ? 503
-        : protectedAction && result.body.step === "denied"
+        : result.body.step === "denied" &&
+            (protectedAction ||
+              ["login", "verify", "choose"].includes(parsed.data.action))
           ? 403
           : protectedAction && result.body.step === "expired"
             ? 401

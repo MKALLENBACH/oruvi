@@ -83,6 +83,26 @@ revoke all on all tables in schema admin_access from public, anon, authenticated
 alter table admin_auth.accounts add column subject_id uuid;
 create index on admin_auth.accounts(subject_id) where subject_id is not null;
 
+-- Auth owns the identities. No grant on its tables or this predicate to the runtime.
+-- Provisioning precedes the first QR. A replacement must already have exactly
+-- one verified TOTP, matching the provider contract for an operational account.
+create function admin_access.eligible(subject uuid, require_totp boolean) returns boolean
+language sql stable security invoker set search_path = '' as $$
+  select exists (
+    select from auth.users u
+    where u.id = subject and u.deleted_at is null
+      and (u.banned_until is null or u.banned_until <= statement_timestamp())
+      and not u.is_anonymous and not u.is_sso_user
+      and nullif(btrim(u.email),'') is not null and u.email_confirmed_at is not null
+      and nullif(u.encrypted_password,'') is not null
+      and u.raw_app_meta_data->'oruvi_admin' = 'true'::jsonb
+      and (not require_totp or 1 = (
+        select count(*) from auth.mfa_factors f
+        where f.user_id = u.id and f.factor_type = 'totp' and f.status = 'verified'
+      ))
+  );
+$$;
+
 -- Operator-only, explicit, once per installation. No account or grant in the migration.
 create function admin_access.bootstrap(subject uuid, read_hash bytea, change_hash bytea)
 returns void language plpgsql security invoker set search_path = '' as $$
@@ -90,6 +110,9 @@ declare grant_id uuid := gen_random_uuid();
 begin
   update admin_access.guard set revision = revision + 1;
   if exists(select from admin_access.people) then raise exception 'Already provisioned'; end if;
+  if not admin_access.eligible(subject,false) then
+    raise exception using errcode='23514', message='Ineligible administrator';
+  end if;
   insert into admin_access.people(id,read_hash,change_hash) values(subject,read_hash,change_hash);
   insert into admin_access.memberships(id,person,profile) values(grant_id,subject,'super_admin');
   insert into admin_access.audit(actor,operation,resource,after_value)
@@ -102,15 +125,19 @@ language sql stable security definer set search_path = '' as $$
     select from admin_access.people p join admin_access.memberships m on p.id=m.person
     join admin_access.catalog c using(profile)
     where p.id=subject and p.active and m.active and permission=any(c.actions)
+      and admin_access.eligible(p.id,false)
   );
 $$;
 
-create function admin_access.status(subject uuid, proof text)
+create function admin_access.status(subject uuid, proof text, admission boolean default false)
 returns table(active boolean, epoch integer, revision integer, member boolean, super_admin boolean)
-language sql stable security definer set search_path = '' as $$
-  select p.active,p.epoch,p.revision,admin_access.permits(p.id,'proof.read'),admin_access.permits(p.id,'access.change')
+language plpgsql security definer set search_path = '' as $$
+begin
+  -- Only the final admission needs to serialize with membership mutations.
+  if admission then perform 1 from admin_access.guard for share; end if;
+  return query select p.active,p.epoch,p.revision,admin_access.permits(p.id,'proof.read'),admin_access.permits(p.id,'access.change')
   from admin_access.people p where p.id=subject and p.read_hash=sha256(convert_to(proof,'UTF8'));
-$$;
+end $$;
 
 create function admin_access.decide(proof text, generation integer, target uuid, accepted boolean)
 returns boolean language plpgsql security definer set search_path = '' as $$
@@ -143,6 +170,7 @@ begin
   if actor_id is null or not admin_access.permits(actor_id,'access.change') or target is null then
     return false;
   end if;
+  if kind in ('assign','enable') and not admin_access.eligible(target,false) then return false; end if;
   if kind in ('enable','disable') then
     select jsonb_build_object('active',active) into previous from admin_access.people
       where id=target and active=(kind='disable');
@@ -176,6 +204,7 @@ begin
   if not exists (
     select from admin_access.people p join admin_access.memberships m on m.person=p.id
     where p.active and m.active and m.profile='super_admin'
+      and admin_access.eligible(p.id,true)
   ) then raise exception using errcode='P1501',message='Last active administrator'; end if;
   update admin_access.people set revision=revision+1 where id=target;
   insert into admin_access.audit(actor,operation,resource,before_value,after_value)
@@ -208,7 +237,7 @@ declare subject uuid;
 begin
   perform 1 from admin_access.guard for share;
   select id into subject from admin_access.people where active and epoch=generation
-    and read_hash=sha256(convert_to(proof,'UTF8'));
+    and read_hash=sha256(convert_to(proof,'UTF8')) and admin_access.eligible(id,false);
   return subject;
 end $$;
 
@@ -287,7 +316,7 @@ revoke create on schema admin_access from oruvi_access_projection;
 revoke all on all functions in schema admin_access from public,anon,authenticated,oruvi_admin_auth;
 grant execute on function admin_access.matches(uuid,text,uuid,uuid,text),
   admin_access.begin_proof(text,integer) to oruvi_access_projection;
-grant execute on function admin_access.status(uuid,text),
+grant execute on function admin_access.status(uuid,text,boolean),
   admin_access.proof(text,integer,uuid,text),
   admin_access.change_membership(text,integer,jsonb,bytea,bytea),
   admin_access.decide(text,integer,uuid,boolean) to oruvi_admin_auth;

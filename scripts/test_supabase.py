@@ -84,6 +84,19 @@ class MigrationError(RuntimeError):
 
 
 def migrate_and_seed(db, directory):
+    # Only the disposable cluster needs a stand-in for the provider-owned schema.
+    db.execute("""
+        create schema auth;
+        create table auth.users (
+          id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text,
+          raw_app_meta_data jsonb, raw_user_meta_data jsonb, deleted_at timestamptz,
+          banned_until timestamptz, is_anonymous boolean default false, is_sso_user boolean default false
+        );
+        create table auth.mfa_factors (
+          id uuid primary key default gen_random_uuid(), user_id uuid references auth.users on delete cascade,
+          factor_type text not null, status text not null
+        );
+    """)
     for path in sorted(directory.glob("*.sql")):
         try:
             db.execute(path.read_text(encoding="utf8"))

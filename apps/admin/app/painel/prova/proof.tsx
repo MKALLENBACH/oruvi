@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Resource } from "../../../src/access";
 import { navigate, offline, send } from "../../request";
 import { useSession } from "../../use-session";
+import { AccessDenied } from "../../panel";
 
 const money = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -17,9 +18,9 @@ export function Proof({
   remaining: number;
   revision?: number;
 }) {
-  const { locked } = useSession(remaining, revision);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<"denied" | "unavailable">();
+  const { locked } = useSession(error ? undefined : remaining, revision);
   async function update(row: Resource) {
     setBusy(true);
     const result = await send({
@@ -29,14 +30,15 @@ export function Proof({
     });
     if (result.step === "panel") return navigate("/painel/prova");
     if (result.step === "expired") return navigate("/?status=expired");
-    setError(result.step === "unavailable" ? offline : "Acesso negado.");
+    setError(result.step === "unavailable" ? "unavailable" : "denied");
     setBusy(false);
   }
   if (locked) return null;
+  if (error === "denied") return <AccessDenied back />;
   if (error)
     return (
       <p role="alert">
-        {error}{" "}
+        {offline}{" "}
         <a className="secondary" href="/painel">
           Voltar
         </a>

@@ -71,7 +71,7 @@ export type Status = {
   epoch: number;
 };
 export interface Access {
-  status(id: string): Promise<Status>;
+  status(id: string, admission?: boolean): Promise<Status>;
   proof(
     id: string,
     epoch: number,
@@ -135,9 +135,9 @@ export function provisioningHashes(key: Buffer, id: string) {
 export function accessFor(tx: postgres.TransactionSql, key: Buffer): Access {
   const read = (id: string) => capability(key, id, "read");
   return {
-    async status(id) {
+    async status(id, admission = false) {
       const [row] =
-        await tx`select * from admin_access.status(${id},${read(id)})`;
+        await tx`select * from admin_access.status(${id},${read(id)},${admission})`;
       if (!row)
         return {
           active: true,

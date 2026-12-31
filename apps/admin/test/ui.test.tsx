@@ -79,6 +79,12 @@ it.each(["panel", "denied", "unavailable", "expired"] as const)(
       expect(screen.getByRole("alert").textContent).toContain(
         step === "denied" ? "negado" : "indisponível",
       );
+      if (step === "denied") {
+        next({ step: "signedOut" });
+        await click("Sair deste dispositivo");
+        expect(send).toHaveBeenLastCalledWith({ action: "logout" });
+        expect(navigate).toHaveBeenCalledWith("/");
+      }
     }
   },
 );

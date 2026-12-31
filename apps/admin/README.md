@@ -31,14 +31,24 @@ O catálogo v1 segue a [matriz aprovada](../../docs/backlog/MVP-0/EP-002/TS-002-
 
 ### Provisão e fronteira de confiança
 
-1. Em ambiente isolado, confirme a identidade UUID do primeiro responsável por procedimento independente. A função `admin_access.bootstrap` é de uso exclusivo do operador do banco, uma vez por instalação. Ela registra o operador, titular, vínculo, horário e perfil. O login técnico da aplicação não pode executá-la.
+1. Em ambiente isolado, confirme a identidade UUID do primeiro responsável por procedimento independente. A função `admin_access.bootstrap` é de uso exclusivo do operador do banco, uma vez por instalação. Ela registra o operador, titular, vínculo, horário e perfil. O login técnico da aplicação não pode executá-la. A conta do Auth precisa existir antes da provisão. O primeiro acesso pode vincular o TOTP por QR Code.
 2. O servidor calcula duas provas separadas por finalidade a partir da chave binária de estado e do UUID normalizado. A função `provisioningHashes` em [access.ts](src/access.ts) produz somente os verificadores para os parâmetros binários de bootstrap. Em futuras operações autorizadas, use parâmetros vinculados por canal de servidor protegido. Não imprima chaves, provas ou verificadores. Para rotacionar a chave de estado também será necessário migrar esses verificadores.
 3. Para reproduzir a prova sem segredos reais, execute `pnpm build:admin` e `pnpm test:admin:integration`. O [ensaio isolado](../../scripts/test_access.py) reproduz o bootstrap, cria vínculos e registros sintéticos e usa o mesmo papel da aplicação. O teste depende do PostgreSQL descartável e de um simulador local do Auth. Não execute esse script contra a nuvem.
 4. O papel `oruvi_admin_auth` usa funções restritas. Não pode selecionar a tabela de recursos nem modificar diretamente os vínculos. A função de projeção roda como `oruvi_access_projection`, sem login, sem propriedade da tabela e sem bypass de RLS. A própria função substitui o contexto de identidade e o restaura na saída. O único privilégio de atualização na tabela é na coluna `tracking`. O runtime precisa proteger seu processo e a chave de estado. Como na #14, a validação de MFA no provedor pertence ao servidor confiável.
 
+### Elegibilidade e contingência
+
+Antes da aplicação remota, confira a compatibilidade do esquema gerenciado com a consulta privada `admin_access.eligible`. O proprietário das rotinas deve conseguir ler as colunas referenciadas em `auth.users` e `auth.mfa_factors`. Mantenha o papel da aplicação sem acesso direto a essas tabelas e à função auxiliar. Se houver divergência de estrutura ou privilégios, interrompa a aplicação. Não altere o esquema do Auth.
+
+Bootstrap, atribuição e reativação exigem uma identidade individual do Auth com e-mail confirmado, senha cadastrada e `app_metadata.oruvi_admin` booleano verdadeiro. Contas anônimas, exclusivas de SSO, banidas ou excluídas são inelegíveis. A verificação só usa a presença da senha no banco. A validação da credencial pertence ao Auth. Metadados editáveis pelo usuário e o estado local da #14 não concedem acesso.
+
+Para substituir o titular, provisione a segunda identidade, atribua o perfil explicitamente e complete o primeiro acesso com seu próprio autenticador. Valide o acesso independente antes da troca. A proteção do último Super Admin considera apenas pessoas e vínculos ativos com identidade elegível e exatamente um TOTP verificado. A verificação ocorre na mesma transação da mudança de acesso. Exclusões, banimentos e remoções de fatores diretamente no Auth têm ciclo independente. Antes dessas operações, confira a contingência e transfira a responsabilidade pelo fluxo de perfis.
+
 ### Contrato de servidor
 
 As ações usam `POST /api/auth`, JSON estrito, origem exata e os dois cookies da #14. A operação recebe a identidade da sessão validada com AAL2. Erros de recurso distinguem sessão ausente ou expirada (401), negativa (403) e indisponibilidade (503). A página SSR aceita apenas o filtro opcional `id` UUID. O acompanhamento sintético usa `pending` e `reviewed`. Listagem e consulta individual usam a mesma projeção.
+
+Sem vínculo válido, o login recebe a mesma negativa genérica das credenciais recusadas. Nenhum desafio, QR ou cookie de admissão é emitido. As negativas de `login`, `verify` e `choose` usam HTTP 403. Após a validação do Auth, a aplicação reconsulta o vínculo sob bloqueio compartilhado antes de admitir ou substituir um dispositivo. A retirada de permissões preserva as sessões já válidas. A tela de acesso negado permite sair deste dispositivo ou de todos. O desligamento continua encerrando todas as sessões e tentativas.
 
 | Ação | Entrada | Controle |
 |---|---|---|

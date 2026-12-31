@@ -138,6 +138,76 @@ function setup(enrolled = true) {
   };
 }
 describe("server contract", () => {
+  it.each([true, false])(
+    "TS-002-002 REV-002 denies unlinked login before MFA (enrolled %s)",
+    async (enrolled) => {
+      const app = setup(enrolled),
+        device = app.client();
+      app.rights.A.member = false;
+      const enroll = vi.spyOn(app.provider, "enroll");
+      const revoke = vi.spyOn(app.provider, "revoke");
+      expect(await device.call(login)).toEqual({ step: "denied" });
+      expect(device.ctx.cookie).toBeUndefined();
+      expect(app.state().attempts).toHaveLength(0);
+      expect(app.state().sessions).toHaveLength(0);
+      expect(app.events.map((e) => e.event)).toEqual(["denied"]);
+      expect(enroll).not.toHaveBeenCalled();
+      expect(revoke).toHaveBeenCalledWith(expect.anything(), false);
+    },
+  );
+  it.each([true, false])(
+    "TS-002-002 REV-002 rejects revoked verification without issuing a session or codes (enrolled %s)",
+    async (enrolled) => {
+      const app = setup(enrolled),
+        device = app.client();
+      await device.call(login);
+      app.rights.A.member = false;
+      expect(await device.call(verify)).toEqual({ step: "denied" });
+      expect(device.ctx.cookie).toBe("");
+      expect(app.state().sessions).toHaveLength(0);
+      expect(app.state().codes).toHaveLength(0);
+      expect(app.events.map((e) => e.event)).toEqual(["denied"]);
+      app.rights.A.member = true;
+      expect((await device.call(verify)).step).toBe("expired");
+    },
+  );
+  it("TS-002-002 REV-002 checks membership after the provider reply and before admitting a device", async () => {
+    const app = setup(),
+      device = app.client();
+    await device.call(login);
+    const current = app.provider.current;
+    vi.spyOn(app.provider, "current").mockImplementationOnce(async (token) => {
+      app.rights.A.member = false;
+      return current(token);
+    });
+    expect(await device.call(verify)).toEqual({ step: "denied" });
+    expect(app.state().sessions).toHaveLength(0);
+    expect(app.events.map((e) => e.event)).toEqual(["denied"]);
+  });
+  it("TS-002-002 REV-002 rejects a revoked choice without replacing either existing session", async () => {
+    const app = setup(),
+      a = app.client(),
+      b = app.client(),
+      c = app.client();
+    await a.signIn();
+    await b.signIn();
+    const third = await c.signIn();
+    app.rights.A.member = false;
+    expect(
+      await c.call({ action: "choose", choice: third.options![0].choice }),
+    ).toEqual({ step: "denied" });
+    expect(app.events.map((e) => e.event)).toEqual([
+      "success",
+      "success",
+      "denied",
+    ]);
+    expect(app.state().attempts).toHaveLength(0);
+    expect((await a.call(check)).step).toBe("denied");
+    expect((await a.call({ action: "logout" })).step).toBe("signedOut");
+    app.rights.A.member = true;
+    expect((await b.call(check)).step).toBe("panel");
+    expect((await c.call(check)).step).toBe("expired");
+  });
   it("CT-002-012 internal dispatch rejects mixed updates before the SQL operation", async () => {
     const app = setup(),
       client = app.client();

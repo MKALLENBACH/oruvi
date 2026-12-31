@@ -134,6 +134,20 @@ it("CT-002-011 isolates read, decision and privileged SQL proofs and fails close
 });
 
 const origin = "https://oruvi-admin-dev.netlify.app";
+it.each([
+  { action: "login", email: "admin@example.invalid", password: "synthetic" },
+  { action: "verify", code: "123456" },
+  { action: "choose", choice: id },
+])(
+  "TS-002-002 REV-002 · denied $action returns no successful status or new session",
+  async (input) => {
+    vi.mocked(handle).mockResolvedValueOnce({ body: { step: "denied" } });
+    const response = await post(input);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ step: "denied" });
+    expect(response.cookies.getAll()).toHaveLength(0);
+  },
+);
 function post(data: object) {
   vi.stubEnv("ADMIN_ORIGIN", origin);
   return POST(

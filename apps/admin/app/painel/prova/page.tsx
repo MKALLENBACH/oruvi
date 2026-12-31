@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { cookieNames, handle } from "../../../src/server";
 import { Proof } from "./proof";
+import { AccessDenied } from "../../panel";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export default async function Page({
   const selection = z
     .strictObject({ id: z.uuid().optional() })
     .safeParse(await searchParams);
-  if (!selection.success) return <p role="alert">Acesso negado.</p>;
+  if (!selection.success) return <AccessDenied back />;
   const { body } = await handle(
     { action: "proof", resource: selection.data.id },
     await headers(),
@@ -32,7 +33,7 @@ export default async function Page({
       <p role="alert">Serviço temporariamente indisponível. Tente novamente.</p>
     );
   if (body.step !== "panel" || !body.resources?.length)
-    return <p role="alert">Acesso negado.</p>;
+    return <AccessDenied back />;
   return (
     <Proof
       records={body.resources}

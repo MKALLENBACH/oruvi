@@ -3,6 +3,7 @@ import Private from "../app/painel/page";
 import ProofPage from "../app/painel/prova/page";
 import { handle } from "../src/server";
 import { send } from "../app/request";
+import { AccessDenied } from "../app/panel";
 import { cookies } from "next/headers";
 vi.mock("next/headers", () => ({
   cookies: vi.fn(),
@@ -38,13 +39,11 @@ describe("server page", () => {
     } as unknown as Awaited<ReturnType<typeof cookies>>);
     const page = (params = {}) =>
       ProofPage({ searchParams: Promise.resolve(params) });
-    expect((await page({ profile: "super_admin" })).props.children).toBe(
-      "Acesso negado.",
-    );
+    expect((await page({ profile: "super_admin" })).type).toBe(AccessDenied);
     expect(handle).not.toHaveBeenCalled();
     vi.mocked(handle).mockResolvedValue({ body: { step: "denied" } });
     for (const view of [await Private(), await page()])
-      expect(view.props.children).toBe("Acesso negado.");
+      expect(view.type).toBe(AccessDenied);
     vi.mocked(handle).mockResolvedValue({ body: { step: "expired" } });
     await expect(page()).rejects.toThrow("redirect /?status=expired");
     vi.mocked(handle).mockResolvedValue({ body: { step: "unavailable" } });

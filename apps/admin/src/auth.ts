@@ -149,11 +149,11 @@ function terminate(state: Account) {
   return token;
 }
 async function synchronize(state: Account, access: Access) {
-  if (!state.id) return true;
+  if (!state.id) return;
   const status = await access.status(state.id);
   if (!status.active || (state.epoch ?? 0) !== status.epoch) terminate(state);
   state.epoch = status.epoch;
-  return status.active;
+  return status;
 }
 
 function prune(state: Account, now: number, audit: (event: Outcome) => void) {
@@ -222,7 +222,8 @@ export function makeAuth(
       key,
       meta,
       async (state, audit, access, target): Promise<Result> => {
-        if (!(await synchronize(state, access)))
+        const initial = await synchronize(state, access);
+        if (state.id && !initial?.active)
           return action === "login" ? denied : expired;
         let now = clock();
         const confirmation = () => hash("confirmation", code);
@@ -242,6 +243,19 @@ export function makeAuth(
         const removeAttempt = () => {
           state.attempts = state.attempts.filter((a) => a !== attempt);
         };
+        async function refuseAdmission(token: Token): Promise<Result> {
+          audit("denied");
+          await provider.revoke(token, false).catch(() => audit("unavailable"));
+          // A rejected login must not clear an independent, established session.
+          if (action === "login") return denied;
+          removeAttempt();
+          return { body: denied.body, cookie: "" };
+        }
+        async function mayAdmit(id: string) {
+          // Recheck after Auth and serialize the admission with grant changes.
+          const rights = await access.status(id, true);
+          return rights.active && rights.member && rights.epoch === state.epoch;
+        }
         async function authorize(grant: Grant) {
           const identity = await provider.current(grant.token);
           if (
@@ -353,7 +367,7 @@ export function makeAuth(
                 !target?.id ||
                 target.id === identity.id ||
                 !ticket ||
-                !(await synchronize(target, access))
+                !(await synchronize(target, access))?.active
               )
                 return denied;
               const request = target.attempts.find(
@@ -442,10 +456,14 @@ export function makeAuth(
               },
             };
           }
+          if (attempt && !initial?.member && action !== "login")
+            return refuseAdmission(attempt.token);
           if (action === "choose" && attempt?.phase === "choose") {
             const options = attempt.options;
             if (!options?.includes(choice)) return denied;
-            await authorize(attempt);
+            const identity = await authorize(attempt);
+            if (!(await mayAdmit(identity.id)))
+              return refuseAdmission(attempt.token);
             now = clock();
             prune(state, now, audit);
             if (!state.attempts.includes(attempt)) return expired;
@@ -481,7 +499,9 @@ export function makeAuth(
             )
               throw new Invalid();
             state.id = user.id;
-            if (!(await synchronize(state, access))) return denied;
+            const rights = await synchronize(state, access);
+            if (!rights?.active || !rights.member)
+              return refuseAdmission(token);
             const item: Attempt = {
               proof: "",
               start: clock(),
@@ -536,6 +556,7 @@ export function makeAuth(
             const identity = await provider.current(token);
             if (identity.id !== state.id || identity.factor !== attempt.factor)
               throw new Invalid();
+            if (!(await mayAdmit(identity.id))) return refuseAdmission(token);
             now = clock();
             if (now - attempt.start >= ttl) return expired;
             const first =
@@ -616,7 +637,8 @@ export function makeAuth(
       // Reacquire the same row after commit. Cancellation or another proof
       // can supersede this request between the two transactions.
       return store.run(key, meta, async (state, audit, access) => {
-        if (!(await synchronize(state, access))) return expired;
+        const rights = await synchronize(state, access);
+        if (!rights?.active) return expired;
         prune(state, clock(), audit);
         const attempt = state.attempts.find(
           (a) =>
@@ -626,6 +648,14 @@ export function makeAuth(
         );
         const recovery = state.recovery;
         if (!attempt || !recovery || !state.id || !state.factor) return expired;
+        if (!rights.member) {
+          state.attempts = state.attempts.filter((a) => a !== attempt);
+          audit("denied");
+          await provider
+            .revoke(attempt.token, false)
+            .catch(() => audit("unavailable"));
+          return { body: denied.body, cookie: "" };
+        }
         if (state.blockedUntil > clock()) return denied;
         const timedOut = () => clock() - attempt.start >= ttl;
         try {

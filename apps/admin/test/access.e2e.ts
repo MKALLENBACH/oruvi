@@ -29,13 +29,18 @@ async function post(page: Page, data: object, status = 200) {
 }
 async function start(browser: Browser, n: number, complete = true) {
   const page = await browser.newPage();
-  const login = await post(page, {
-    action: "login",
-    email: account(n),
-    password: "synthetic",
-  });
-  expect(login.step).toBe(n === 9 ? "denied" : "totp");
-  if (complete && n !== 9)
+  const refused = [8, 9, 13].includes(n);
+  const login = await post(
+    page,
+    {
+      action: "login",
+      email: account(n),
+      password: "synthetic",
+    },
+    refused ? 403 : 200,
+  );
+  expect(login.step).toBe(refused ? "denied" : "totp");
+  if (complete && !refused)
     expect((await post(page, { action: "verify", code: "123456" })).step).toBe(
       "panel",
     );
@@ -44,6 +49,9 @@ async function start(browser: Browser, n: number, complete = true) {
 async function deniedPage(page: Page, path = "/painel/prova") {
   const response = await page.goto(origin + path);
   await expect(page.locator("main [role=alert]")).toHaveText("Acesso negado.");
+  await expect(
+    page.getByRole("button", { name: "Sair deste dispositivo" }),
+  ).toBeVisible();
   expect(await response!.text()).not.toMatch(
     /Prova 10|Painel administrativo|commissionCents|transferCents/,
   );
@@ -179,11 +187,12 @@ test("CT-002-009/010 · missing, disabled, suspended, mixed and national scopes"
 }) => {
   for (const user of [8, 9, 13]) {
     const page = await start(browser, user);
-    if (user !== 9) {
-      await deniedPage(page, "/painel");
-      await deniedPage(page);
-    }
-    await post(page, proof(101), user === 9 ? 401 : 403);
+    expect((await page.context().cookies(origin)).length).toBe(0);
+    for (const route of ["/painel", "/painel/prova"])
+      expect(
+        (await page.request.get(origin + route, { maxRedirects: 0 })).status(),
+      ).toBe(307);
+    await post(page, proof(101), 401);
     await page.close();
   }
   const mixed = await start(browser, 12);
@@ -243,6 +252,7 @@ test("CT-002-011/012 · fresh TOTP, two sessions, partial revocation, removal an
     a = await start(browser, 15),
     b = await start(browser, 15);
   const pending = await start(browser, 15, false);
+  const revoked = await start(browser, 15, false);
   const remove = { kind: "remove", subject: id(15), link: id(315) };
   await post(manager, { action: "change", change: remove }, 403);
   for (const code of ["000000", "123456"])
@@ -264,6 +274,11 @@ test("CT-002-011/012 · fresh TOTP, two sessions, partial revocation, removal an
   await post(manager, change("654320", last), 403);
   await post(manager, change("654321", last));
   for (const p of [a, b]) await post(p, proof(101), 403);
+  await post(revoked, { action: "verify", code: "123456" }, 403);
+  await post(revoked, { action: "check" }, 401);
+  await revoked.close();
+  await deniedPage(a, "/painel");
+  await deniedPage(b);
   const grant = {
     kind: "assign",
     subject: id(15),
@@ -285,6 +300,35 @@ test("CT-002-011/012 · fresh TOTP, two sessions, partial revocation, removal an
   await post(fresh, proof(101));
   await post(manager, { action: "logout" });
   for (const p of [manager, a, b, pending, fresh]) await p.close();
+});
+
+test("TS-002-002 REV-002 · logout after suspension closes the session even if the grant returns", async ({
+  browser,
+}) => {
+  const actor = await start(browser, 1),
+    guest = await start(browser, 5);
+  const subject = id(5),
+    link = id(305);
+  await post(actor, change("654328", { kind: "suspend", subject, link }));
+  await deniedPage(guest, "/painel");
+  await guest.getByRole("button", { name: "Sair deste dispositivo" }).click();
+  await expect(guest.locator("#password")).toBeVisible();
+  await post(
+    actor,
+    change("654329", {
+      kind: "assign",
+      subject,
+      link,
+      profile: "operations",
+      organization: id(201),
+      cities: ["Canoas"],
+      national: false,
+    }),
+  );
+  await post(guest, { action: "check" }, 401);
+  await post(actor, { action: "logout" });
+  await actor.close();
+  await guest.close();
 });
 
 test("CT-002-009 · only a second active Super Admin may decide, followed by a new factor", async ({
