@@ -3,7 +3,7 @@ ORUVI — Digital Advertising & Mobility Platform
 
 A ORUVI exibe campanhas em tablets voltados aos passageiros. O MVP 0 verifica a reprodução, a presença no banco traseiro e a conciliação de inserções mesmo quando a conexão cai.
 
-**Estado atual** · Workspace e Supabase Cloud DEV conforme a [ADR-001](docs/architecture/ADR-001.md). A migração do [ORUVI Admin](apps/admin/README.md) foi aplicada em DEV. A validação com Supabase Auth e TOTP reais continua pendente.
+**Estado atual** · Workspace e Supabase Cloud DEV conforme a [ADR-001](docs/architecture/ADR-001.md). A migração do Admin foi aplicada em DEV. O responsável antecipou a [homologação privada na Netlify](apps/admin/README.md#homologação-privada-na-netlify) mantendo o mesmo DEV. O deploy e a validação real de Auth e TOTP continuam pendentes.
 
 ## Comece aqui
 
@@ -117,7 +117,7 @@ node scripts/ci.mjs rebuild
 | docs | `python3 scripts/check_docs.py` |
 | quality | `pnpm lint`, `pnpm format:check`, `pnpm typecheck` |
 | tests | `pnpm test:workspace`, `pnpm test:config`, `pnpm test:supabase`, `pnpm test:ci`, `pnpm test:admin` |
-| rebuild | `pnpm test:supabase:rebuild`, `pnpm build:admin`, `pnpm test:admin:integration` com [PostgreSQL 17 e psycopg](supabase/README.md) e [Chrome](apps/admin/README.md) |
+| rebuild | `pnpm test:supabase:rebuild`, `pnpm build:admin`, `pnpm test:admin:integration` com [PostgreSQL 17 e psycopg](supabase/README.md) e [Chrome](apps/admin/README.md), `pnpm test:admin:netlify` em Linux sem deploy |
 
 O teste do workspace induz erros em cópia temporária dos caminhos do índice. Inclua arquivos novos no índice antes da execução. O teste de reconstrução usa clusters próprios em loopback, compara a estrutura e a carga ordenada, repete com uma coluna extra na segunda base e verifica a limpeza em ambos os casos. Docker e acesso aos projetos Supabase são dispensáveis.
 

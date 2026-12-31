@@ -2,6 +2,56 @@
 
 [Issue #14](https://github.com/MKALLENBACH/oruvi/issues/14) · [PR #19 em Draft](https://github.com/MKALLENBACH/oruvi/pull/19) · EP-002 · MVP 0 · 13 SP
 
+## Preparação da homologação privada na Netlify · 30/12/2026
+
+**Aguardando revisão independente.** O responsável aprovou antecipar a preparação do piloto privado após [5b10ec3](https://github.com/MKALLENBACH/oruvi/commit/5b10ec34be7af96b23f2db0c3526f196520aa8da). O Admin continua em development no mesmo Supabase DEV de São Paulo. A decisão permite preparar a hospedagem sem alterar a arquitetura de dados. Esta etapa não inclui publicação, homologação, configuração de credenciais ou mudanças no banco.
+
+### Destino e controles
+
+- Consultei apenas o projeto Netlify **oruvi-admin-dev**. O ID corresponde ao autorizado e a proteção exige login da equipe em todos os deploys. As oito variáveis declaradas estão presentes para o runtime. Conferi a origem, ambiente, host, referência e proxy desativado. A presença da chave publicável não comprova autenticação.
+- O responsável confirmou o hostname do Shared Transaction Pooler na porta 6543. O servidor exige coincidência com o host aprovado, `ADMIN_POOLER_HOST` e a referência no sufixo do login técnico. O modo direto exige o host de banco da mesma referência e porta 5432. Ambos usam TLS `verify-full`, `prepare: false`, uma conexão por instância e limite de 5 s de ociosidade. Loopback isolado continua disponível.
+- A função Node reutiliza o pool aquecido e não inicia expurgo. O único agendador em DEV continua sendo `oruvi-admin-retention` no pg_cron. Nenhum SQL ou agendamento mudou. As transações mantêm `SET LOCAL ROLE`, serialização por conta e gravação conjunta de estado e auditoria. Login técnico exclusivo e privilégios efetivos em DEV dependem do operador.
+- O painel e a API usam renderização dinâmica e respostas sem cache. O servidor valida a origem canônica, usa cookies `__Host-`, Secure, HttpOnly e SameSite Strict e ignora IP informado por cabeçalhos em DEV. A interface visual e o registro de revisão foram preservados.
+- O [procedimento do Admin](../../../../../apps/admin/README.md#homologação-privada-na-netlify) detalha configuração, deploy privado futuro, smoke test e rollback. A configuração OpenNext fica apenas em `apps/admin/netlify.toml`. Sem alteração na landing page, em outros projetos, no vínculo da main ou no Supabase remoto.
+
+### Verificações desta etapa
+
+| Verificação | Evidência |
+|---|---|
+| `pnpm test:admin` | 82/82. Cobertura de linhas 539/583 (92,45%). A validação de conexão usa URIs sintéticas. O teste serverless simula o driver e o despachante, verifica uma inicialização para dois pedidos, ausência de agendamento e de expurgo inicial, cookies, IP e falhas sanitizadas. |
+| `pnpm build:admin` | Next.js 16.5.3 compilou a tela de entrada e marcou `/painel` e `/api/auth` como dinâmicos. |
+| `pnpm test:admin:integration` | PostgreSQL 17 descartável com login NOINHERIT. Na mesma conexão, o papel e o acesso ao schema voltaram ao estado inicial após commit e rollback. O estado confirmado foi preservado. Passaram concorrência de sessões, consumo único, retomada em novo processo, contagem de falhas e corte de retenção. Três fluxos do Chrome passaram contra o servidor real e Auth HTTP simulado, incluindo cache e redirecionamento. |
+| `pnpm test:config`, `pnpm test:supabase`, `pnpm test:ci` | 25/25 (100%), 10/10 (93,79%) e 6/6 (92,80%) respectivamente. |
+| `pnpm test:workspace`, `pnpm test:supabase:rebuild` | Passou a instalação congelada em cópia descartável, com rejeição de lockfile desatualizado, versão de Node incompatível e defeitos de link, tipos, lint, formato e cobertura. A reconstrução temporária conferiu migração inválida, duas bases independentes, RLS e rejeição de coluna divergente ou falta de UNIQUE nas duas cópias. |
+| `pnpm test:admin:netlify` | Passou no Windows com pnpm nativo. Os hooks oficiais do OpenNext 5.16.14 geraram a função Node com o painel e a API, sem pré-renderização dessas rotas. A saída pública continha JavaScript e não continha os nomes nem os valores sintéticos dos três segredos verificados. O teste validou o pacote, sem upload ou execução na Netlify. |
+| `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `python3 scripts/check_docs.py`, `git diff --check` | Passaram. Corrigido o import de URL no arquivo de configuração após apontamento do lint. O verificador encontrou 32 épicos, 53 histórias, grafo acíclico e links locais válidos. |
+| GitHub Actions | [Execução 52863776870 em 4d8cbd7](https://github.com/MKALLENBACH/oruvi/actions/runs/52863776870) concluída com sucesso nos cinco jobs. O [job de reconstrução](https://github.com/MKALLENBACH/oruvi/actions/runs/52863776870/job/163662793353) confirmou as duas divergências estruturais, os três fluxos do Chrome e o pacote OpenNext no Linux. O ajuste posterior no teste permite repetir a mesma verificação com pnpm nativo no Windows. O resultado do último SHA fica nos [checks do PR #19](https://github.com/MKALLENBACH/oruvi/pull/19/checks). |
+
+### Regressão dos 12 critérios
+
+Resultados em ambiente isolado com identidades sintéticas. Os testes de tempo usam relógio controlado. Nenhum destes resultados substitui o teste com o provedor real.
+
+| Caso | Resultado |
+|---|---|
+| CT-002-001 | Passou. Entrada, MFA, painel, temas, tamanhos e acessibilidade automatizada. |
+| CT-002-002 | Passou. Conta desconhecida e senha incorreta têm respostas equivalentes. |
+| CT-002-003 | Passou. Acesso sem sessão redireciona sem expor painel. |
+| CT-002-004 | Passou. Logout individual e global, voltar e recarregar. |
+| CT-002-005 | Passou. Sessão expirada ou renovação recusada interrompem acesso. |
+| CT-002-006 | Passou. Indisponibilidade e nova tentativa. |
+| CT-002-019 | Passou. Inscrição, TOTP obrigatório, recuperação assistida e autônoma, interrupção e consumo concorrente. |
+| CT-002-020 | Passou. Limite absoluto de 12 horas, inclusive com atividade. |
+| CT-002-021 | Passou. Inatividade de 30 minutos, sem prorrogação passiva. |
+| CT-002-022 | Passou. Duas sessões, escolha, vaga liberada e disputa concorrente. |
+| CT-002-023 | Passou. Bloqueios progressivos, limites e reinício. |
+| CT-002-024 | Passou. Auditoria restrita, IP nulo em DEV simulado, retenção de 180 dias no PostgreSQL descartável. |
+
+### Pendências externas
+
+A configuração para o pooler requer `ADMIN_POOLER_HOST`, `ADMIN_DB_URL`, `ADMIN_STATE_KEY` e `ADMIN_AUTH_SECRET`. Manter `ADMIN_PRIVACY_APPROVED` ausente até decisão humana explícita. Nenhuma dessas variáveis foi cadastrada. Preparar o login técnico restrito e duas contas sintéticas, com recuperação assistida autorizada para uma delas. Confirmar capacidade do pooler e limites de execução do plano Free. Após revisão e autorização separada, verificar TLS e permissões reais, controle da equipe, SSR e cookies na hospedagem, Auth com Google Authenticator, recuperação, renovação, revogação e acessibilidade física. QA e homologação humana seguem pendentes.
+
+## Histórico anterior à preparação da Netlify
+
 **Banco DEV atualizado. Integração real com Supabase Auth e TOTP pendente.** O responsável informou a aprovação independente de [bbefebd](https://github.com/MKALLENBACH/oruvi/commit/bbefebd9460075d3f3df668bc3fdbdfa1141f653) e autorizou expressamente a migração. O registro independente em `REVIEW.md` foi preservado. O PR permanece em Draft, aguardando QA e homologação humana.
 
 ## Aplicação em Supabase Cloud DEV · 30/12/2026
