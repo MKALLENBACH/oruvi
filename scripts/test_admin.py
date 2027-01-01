@@ -10,12 +10,35 @@ from test_supabase import cluster, migrate_and_seed, SUPABASE, require
 from test_access import verify, verify_audit
 
 
+def migrate_as_operator(db):
+    # Exercise the DDL with a non-superuser, even though the cluster owner
+    # creates the disposable database and prepares the runtime login.
+    with db.transaction():
+        db.execute("create role migration_operator nologin nosuperuser nobypassrls createrole")
+        db.execute("grant create on database first_db to migration_operator")
+        db.execute("set local role migration_operator")
+        require(db.execute("""select current_user = 'migration_operator' and not rolsuper
+                              and not rolbypassrls from pg_roles where rolname=current_user""").fetchone()[0],
+                "Expected a restricted migration operator")
+        migrate_and_seed(db, SUPABASE / "migrations")
+        require(db.execute("""
+            select p.prosecdef and p.proconfig = array['search_path=""']
+              and r.rolname='oruvi_access_projection' and not r.rolsuper and not r.rolbypassrls
+              and not r.rolcanlogin and r.oid <> c.relowner and c.relrowsecurity
+            from pg_proc p join pg_roles r on p.proowner=r.oid
+            cross join pg_class c
+            where p.oid='admin_access.proof(text,integer,uuid,text)'::regprocedure
+              and c.oid='admin_access.resources'::regclass
+        """).fetchone()[0], "Unsafe proof configuration, owner or RLS")
+    print("REV-003 OK, migrations as NOSUPERUSER NOBYPASSRLS, restricted projection with empty search_path")
+
+
 def integration():
     base = Path(tempfile.gettempdir()) / ("oruvi-" + secrets.token_hex(16))
     try:
         with cluster(base) as connect:
             with connect("first_db") as db:
-                migrate_and_seed(db, SUPABASE / "migrations")
+                migrate_as_operator(db)
                 password = secrets.token_hex(32)
                 db.execute(sql.SQL("create role admin_test login noinherit password {} in role oruvi_admin_auth")
                            .format(sql.Literal(password)))

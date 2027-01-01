@@ -21,6 +21,60 @@ def grant(i, role, org=201, cities=("Canoas",), link=None):
                 national=not full and not cities)
 
 
+def verify_actor_context(db, url, proof):
+    def actor(conn):
+        return conn.execute("select current_setting('oruvi.actor',true)").fetchone()[0]
+
+    def call(conn, person, record, value=None):
+        return [row[0]["fields"] for row in conn.execute(
+            "select proof from admin_access.proof(%s,0,%s,%s)",
+            (proof(person), uid(record) if record else None, value))]
+
+    # Keep the physical connection and transaction open across principals.
+    # Checking only after COMMIT would hide leaked transaction-local settings.
+    with psycopg.connect(url, sslmode="disable", autocommit=True) as app:
+        with app.transaction():
+            app.execute("set local role oruvi_admin_auth")
+            require(actor(app) is None, "Unexpected initial actor")
+            require(call(app, 1, 105) and actor(app) == "", "Initial actor not cleared")
+            app.execute("select set_config('oruvi.actor',%s,true)", (uid(1),))
+            require(call(app, 2, 101, "pending") and actor(app) == uid(1), "Write leaked actor")
+            for record, value in ((None, "pending"), (101, "invalid"), (105, "reviewed")):
+                require(not call(app, 2, record, value) and actor(app) == uid(1),
+                        "Early exit changed the previous actor")
+            require(not call(app, 2, 105) and actor(app) == uid(1), "Inherited global scope")
+            support = call(app, 6, 101)
+            require(len(support) == 1 and "diagnosis" in support[0] and "tracking" not in support[0]
+                    and actor(app) == uid(1), "Cross-user projection or actor leak")
+        with app.transaction():
+            app.execute("set local role oruvi_admin_auth")
+            require(not actor(app) and not call(app, 2, 105) and not actor(app),
+                    "Actor escaped into a later transaction")
+
+    # Force an error after the write and its audit. The savepoint must undo
+    # both operations and restore the caller's actor without swallowing errors.
+    with db.transaction(force_rollback=True):
+        db.execute("""alter table admin_access.audit add constraint reject_probe_read
+                      check (operation <> 'proof.read') not valid""")
+        before = db.execute("select count(*) from admin_access.audit").fetchone()
+        db.execute("select set_config('oruvi.actor',%s,true)", (uid(6),))
+        with db.transaction(force_rollback=True):
+            db.execute("set local role oruvi_admin_auth")
+            try:
+                with db.transaction():
+                    call(db, 2, 101, "reviewed")
+            except psycopg.errors.CheckViolation as error:
+                require(error.diag.constraint_name == "reject_probe_read", "Unexpected proof exception")
+            else:
+                raise AssertionError("Projection swallowed the audit exception")
+            require(actor(db) == uid(6), "Exception leaked actor")
+        require(db.execute("select tracking from admin_access.resources where id=%s",
+                           (uid(101),)).fetchone() == ("pending",), "Tracking was not rolled back")
+        require(db.execute("select count(*) from admin_access.audit").fetchone() == before,
+                "Audit was not rolled back")
+    print("REV-003 OK, actor restored on success, early exit and exception, rollback and connection reuse")
+
+
 def verify(db, env):
     url = env["ADMIN_DB_URL"]
     require(url.startswith("postgres://admin_test:") and
@@ -146,6 +200,7 @@ def verify(db, env):
             "Unauthorized commission or unassigned client")
     require(not read(1,101,"bad") and not read(1,None,"pending"), "Invalid or bulk update")
     require(read(1,101,"pending") and read(1,104,"pending") and read(1,105,"pending"), "Restore synthetic status")
+    verify_actor_context(db, url, proof)
     with db.transaction():
         db.execute("set local role oruvi_admin_auth")
         db.execute("select set_config('oruvi.actor',%s,true)",(uid(1),))

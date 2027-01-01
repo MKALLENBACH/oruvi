@@ -262,8 +262,9 @@ create policy track_proof on admin_access.resources for update to oruvi_access_p
   with check (cardinality(admin_access.matches(organization,city,owner_id,assigned_id,'proof.track'))>0);
 
 create function admin_access.proof(capability text, generation integer, selected uuid, tracking_value text)
-returns setof jsonb language plpgsql security definer set search_path = '' set oruvi.actor = '' as $$
+returns setof jsonb language plpgsql security definer set search_path = '' as $$
 declare
+  prior_actor text := current_setting('oruvi.actor', true);
   subject uuid := admin_access.begin_proof(capability,generation);
   item admin_access.resources%rowtype;
   profiles text[];
@@ -272,39 +273,45 @@ declare
 begin
   if subject is null then return; end if;
   perform set_config('oruvi.actor',subject::text,true);
-  if tracking_value is not null then
-    if selected is null or tracking_value not in ('pending','reviewed') then return; end if;
-    select * into item from admin_access.resources where id=selected for update;
-    if not found then return; end if;
-    update admin_access.resources set tracking=tracking_value where id=selected;
-    if not found then return; end if;
-    insert into admin_access.audit(actor,operation,resource,before_value,after_value)
-      values(subject,'proof.track',selected,jsonb_build_object('tracking',item.tracking),
-             jsonb_build_object('tracking',tracking_value));
-  end if;
-  for item in select * from admin_access.resources where selected is null or id=selected order by id loop
-    profiles := admin_access.matches(item.organization,item.city,item.owner_id,item.assigned_id,'proof.read');
-    editable := cardinality(admin_access.matches(item.organization,item.city,item.owner_id,item.assigned_id,'proof.track'))>0;
-    fields := jsonb_build_object('id',item.id,'label',item.label,'city',item.city,'organization',item.organization);
-    if profiles && array['super_admin','administrator','operations','auditor'] then
-      fields := fields || jsonb_build_object('tracking',item.tracking);
+  -- Every normal exit after setting the actor must restore the caller's context.
+  -- Errors propagate and roll back the local setting with the statement.
+  <<project_rows>>
+  begin
+    if tracking_value is not null then
+      exit project_rows when selected is null or tracking_value not in ('pending','reviewed');
+      select * into item from admin_access.resources where id=selected for update;
+      exit project_rows when not found;
+      update admin_access.resources set tracking=tracking_value where id=selected;
+      exit project_rows when not found;
+      insert into admin_access.audit(actor,operation,resource,before_value,after_value)
+        values(subject,'proof.track',selected,jsonb_build_object('tracking',item.tracking),
+               jsonb_build_object('tracking',tracking_value));
     end if;
-    if profiles && array['super_admin','support','auditor'] then
-      fields := fields || jsonb_build_object('diagnosis',item.diagnosis);
-    end if;
-    if profiles && array['super_admin','sales','finance','auditor'] then
-      fields := fields || jsonb_build_object('contractCents',item.contract_cents,'payment',item.payment);
-    end if;
-    if profiles && array['super_admin','finance','auditor'] then
-      fields := fields || jsonb_build_object('transferCents',item.transfer_cents,'commissionCents',item.commission_cents);
-    elsif 'sales'=any(profiles) and item.commission_owner=subject then
-      fields := fields || jsonb_build_object('commissionCents',item.commission_cents);
-    end if;
-    -- Record every read, including lists, multiple organizations and global access.
-    insert into admin_access.audit(actor,operation,resource,after_value)
-      values(subject,'proof.read',item.id,jsonb_build_object('organization',item.organization,'global','super_admin'=any(profiles)));
-    return next jsonb_build_object('fields',fields,'profiles',profiles,'editable',editable);
-  end loop;
+    for item in select * from admin_access.resources where selected is null or id=selected order by id loop
+      profiles := admin_access.matches(item.organization,item.city,item.owner_id,item.assigned_id,'proof.read');
+      editable := cardinality(admin_access.matches(item.organization,item.city,item.owner_id,item.assigned_id,'proof.track'))>0;
+      fields := jsonb_build_object('id',item.id,'label',item.label,'city',item.city,'organization',item.organization);
+      if profiles && array['super_admin','administrator','operations','auditor'] then
+        fields := fields || jsonb_build_object('tracking',item.tracking);
+      end if;
+      if profiles && array['super_admin','support','auditor'] then
+        fields := fields || jsonb_build_object('diagnosis',item.diagnosis);
+      end if;
+      if profiles && array['super_admin','sales','finance','auditor'] then
+        fields := fields || jsonb_build_object('contractCents',item.contract_cents,'payment',item.payment);
+      end if;
+      if profiles && array['super_admin','finance','auditor'] then
+        fields := fields || jsonb_build_object('transferCents',item.transfer_cents,'commissionCents',item.commission_cents);
+      elsif 'sales'=any(profiles) and item.commission_owner=subject then
+        fields := fields || jsonb_build_object('commissionCents',item.commission_cents);
+      end if;
+      -- Record every read, including lists, multiple organizations and global access.
+      insert into admin_access.audit(actor,operation,resource,after_value)
+        values(subject,'proof.read',item.id,jsonb_build_object('organization',item.organization,'global','super_admin'=any(profiles)));
+      return next jsonb_build_object('fields',fields,'profiles',profiles,'editable',editable);
+    end loop;
+  end project_rows;
+  perform set_config('oruvi.actor', coalesce(prior_actor, ''), true);
 end $$;
 
 -- Only this function can read through the projection role. Restore ownership
