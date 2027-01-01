@@ -1,7 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cookieNames, handle } from "../../src/server";
-import { Panel } from "../panel";
+import { AccessDenied, Panel } from "../panel";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,6 +17,7 @@ export default async function Page() {
     cookie,
     device,
   );
+  if (body.step === "denied") return <AccessDenied />;
   if (body.step !== "panel")
     redirect(
       body.step === "unavailable" ? "/?status=unavailable" : "/?status=expired",

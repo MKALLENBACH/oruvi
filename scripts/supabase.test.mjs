@@ -19,6 +19,7 @@ const env = {
 };
 const migration = { version: "20261228000100" };
 const adminMigration = { version: "20261229200017", name: "admin_auth" };
+const accessMigration = { version: "20261231155104", name: "role_access" };
 const status = {
   ok: 1,
   read_only: "on",
@@ -92,7 +93,7 @@ test("CT-001-019 rejects ambiguous input or overrides without connecting", async
 function adapter({
   probe = status,
   probeRows = [probe],
-  history = [migration, adminMigration],
+  history = [migration, adminMigration, accessMigration],
   grants = access,
   rows = fixture,
 } = {}) {

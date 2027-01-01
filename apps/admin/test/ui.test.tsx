@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { Login } from "../app/login";
 import { Panel } from "../app/panel";
+import { Proof } from "../app/painel/prova/proof";
 import { Theme } from "../app/theme";
 import Page from "../app/page";
 import * as api from "../app/request";
@@ -20,6 +21,73 @@ afterEach(() => {
   vi.useRealTimers();
 });
 const button = (name: string) => screen.getByRole("button", { name });
+it("CT-002-011 hides stale actions as soon as an open session observes a permission change", async () => {
+  const { next, navigate } = mock();
+  const session = {
+    step: "panel" as const,
+    remaining: 60000,
+    assist: true,
+    revision: 1,
+  };
+  render(<Panel session={session} />);
+  expect(screen.getByText("Recuperação assistida")).toBeTruthy();
+  const update = { ...session, assist: false, revision: 2 };
+  next(update);
+  await act(async () => {
+    fireEvent(document, new Event("visibilitychange"));
+  });
+  expect(screen.queryByText("Recuperação assistida")).toBeNull();
+  expect(navigate).toHaveBeenCalledWith("/painel");
+});
+it.each(["panel", "denied", "unavailable", "expired"] as const)(
+  "CT-002-007/009 handles a %s update without exposing stale content",
+  async (step) => {
+    const { send, next, navigate } = mock();
+    next({ step });
+    const row = {
+      id: "record",
+      label: "Registro",
+      city: "Canoas",
+      organization: "org",
+      tracking: "pending" as const,
+      editable: true,
+      diagnosis: "healthy",
+      contractCents: 100,
+      payment: "Pago",
+      commissionCents: 1,
+      transferCents: 2,
+    };
+    render(
+      <Proof
+        records={[row, { ...row, id: "another", editable: false }]}
+        remaining={60000}
+      />,
+    );
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    await click("Marcar como revisado");
+    expect(send).toHaveBeenCalledWith({
+      action: "track",
+      resource: row.id,
+      tracking: "reviewed",
+    });
+    if (step === "panel")
+      expect(navigate).toHaveBeenCalledWith("/painel/prova");
+    else if (step === "expired")
+      expect(navigate).toHaveBeenCalledWith("/?status=expired");
+    else {
+      expect(screen.queryAllByText(row.label)).toHaveLength(0);
+      expect(screen.getByRole("alert").textContent).toContain(
+        step === "denied" ? "negado" : "indisponível",
+      );
+      if (step === "denied") {
+        next({ step: "signedOut" });
+        await click("Sair deste dispositivo");
+        expect(send).toHaveBeenLastCalledWith({ action: "logout" });
+        expect(navigate).toHaveBeenCalledWith("/");
+      }
+    }
+  },
+);
 const click = async (name: string) =>
   act(async () => {
     fireEvent.click(button(name));

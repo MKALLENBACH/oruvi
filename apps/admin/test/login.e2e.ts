@@ -133,7 +133,11 @@ test("CT-002-001/004/019/022 · enrollment, codes once, device selection, back a
   await page.getByText("Sair deste dispositivo").click();
   await expect(page).toHaveURL(/\/$/);
   await page.goBack();
+  // Let the restored document finish its session check before navigating again.
+  await expect(page.locator("#password")).toBeVisible();
+  await expect(page.getByText("Painel administrativo")).toHaveCount(0);
   await page.goto("/painel");
+  await expect(page.locator("#password")).toBeVisible();
   await page.reload();
   await expect(page.getByText("Painel administrativo")).toHaveCount(0);
   await other.reload();

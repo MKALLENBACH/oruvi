@@ -27,12 +27,34 @@ function setup(enrolled = true) {
   const accounts = new Map<string, Account>();
   const events: { event: Outcome; meta: Metadata; id?: string; at: number }[] =
     [];
+  const rights = {
+    A: { active: true, member: true, superAdmin: false, epoch: 0, revision: 1 },
+    B: { active: true, member: true, superAdmin: true, epoch: 0, revision: 1 },
+  };
+  const change = vi.fn(async () => true);
+  const resources = vi.fn(async () => [
+    {
+      id: randomUUID(),
+      label: "synthetic",
+      city: "Canoas",
+      organization: randomUUID(),
+      editable: true,
+    },
+  ]);
   const store: Store = {
-    async run(key, meta, fn) {
+    async run(key, meta, fn, target) {
       const state = accounts.get(key) ?? empty();
       accounts.set(key, state);
-      return fn(state, (event) =>
-        events.push({ event, meta, id: state.id, at: time }),
+      return fn(
+        state,
+        (event) => events.push({ event, meta, id: state.id, at: time }),
+        {
+          status: async (id: string) => rights[id as keyof typeof rights],
+          proof: resources,
+          change,
+          decide: async () => true,
+        },
+        target?.key ? accounts.get(target.key) : undefined,
       );
     },
   };
@@ -59,7 +81,8 @@ function setup(enrolled = true) {
       };
     },
     async verify(token, id, code) {
-      if (code !== "123456") throw new Invalid();
+      if (code !== "123456" && !(token.access === helper && code === "654321"))
+        throw new Invalid();
       if (token.access === email) factor = id;
       return token;
     },
@@ -98,6 +121,9 @@ function setup(enrolled = true) {
   }
   return {
     provider,
+    rights,
+    resources,
+    change,
     client,
     events,
     restart() {
@@ -112,6 +138,139 @@ function setup(enrolled = true) {
   };
 }
 describe("server contract", () => {
+  it.each([true, false])(
+    "TS-002-002 REV-002 denies unlinked login before MFA (enrolled %s)",
+    async (enrolled) => {
+      const app = setup(enrolled),
+        device = app.client();
+      app.rights.A.member = false;
+      const enroll = vi.spyOn(app.provider, "enroll");
+      const revoke = vi.spyOn(app.provider, "revoke");
+      expect(await device.call(login)).toEqual({ step: "denied" });
+      expect(device.ctx.cookie).toBeUndefined();
+      expect(app.state().attempts).toHaveLength(0);
+      expect(app.state().sessions).toHaveLength(0);
+      expect(app.events.map((e) => e.event)).toEqual(["denied"]);
+      expect(enroll).not.toHaveBeenCalled();
+      expect(revoke).toHaveBeenCalledWith(expect.anything(), false);
+    },
+  );
+  it.each([true, false])(
+    "TS-002-002 REV-002 rejects revoked verification without issuing a session or codes (enrolled %s)",
+    async (enrolled) => {
+      const app = setup(enrolled),
+        device = app.client();
+      await device.call(login);
+      app.rights.A.member = false;
+      expect(await device.call(verify)).toEqual({ step: "denied" });
+      expect(device.ctx.cookie).toBe("");
+      expect(app.state().sessions).toHaveLength(0);
+      expect(app.state().codes).toHaveLength(0);
+      expect(app.events.map((e) => e.event)).toEqual(["denied"]);
+      app.rights.A.member = true;
+      expect((await device.call(verify)).step).toBe("expired");
+    },
+  );
+  it("TS-002-002 REV-002 checks membership after the provider reply and before admitting a device", async () => {
+    const app = setup(),
+      device = app.client();
+    await device.call(login);
+    const current = app.provider.current;
+    vi.spyOn(app.provider, "current").mockImplementationOnce(async (token) => {
+      app.rights.A.member = false;
+      return current(token);
+    });
+    expect(await device.call(verify)).toEqual({ step: "denied" });
+    expect(app.state().sessions).toHaveLength(0);
+    expect(app.events.map((e) => e.event)).toEqual(["denied"]);
+  });
+  it("TS-002-002 REV-002 rejects a revoked choice without replacing either existing session", async () => {
+    const app = setup(),
+      a = app.client(),
+      b = app.client(),
+      c = app.client();
+    await a.signIn();
+    await b.signIn();
+    const third = await c.signIn();
+    app.rights.A.member = false;
+    expect(
+      await c.call({ action: "choose", choice: third.options![0].choice }),
+    ).toEqual({ step: "denied" });
+    expect(app.events.map((e) => e.event)).toEqual([
+      "success",
+      "success",
+      "denied",
+    ]);
+    expect(app.state().attempts).toHaveLength(0);
+    expect((await a.call(check)).step).toBe("denied");
+    expect((await a.call({ action: "logout" })).step).toBe("signedOut");
+    app.rights.A.member = true;
+    expect((await b.call(check)).step).toBe("panel");
+    expect((await c.call(check)).step).toBe("expired");
+  });
+  it("CT-002-012 internal dispatch rejects mixed updates before the SQL operation", async () => {
+    const app = setup(),
+      client = app.client();
+    await client.signIn();
+    const valid = {
+      action: "track",
+      resource: randomUUID(),
+      tracking: "pending" as const,
+    };
+    const forged = { ...valid, city: "Porto Alegre" };
+    expect((await client.call(forged)).step).toBe("denied");
+    expect(app.resources).not.toHaveBeenCalled();
+    expect((await client.call(valid)).step).toBe("panel");
+    expect(app.resources).toHaveBeenCalledWith(
+      "A",
+      0,
+      valid.resource,
+      "pending",
+    );
+  });
+  it("CT-002-009 legacy recovery metadata never authorizes a revoked operator", async () => {
+    const app = setup(),
+      a = app.client(),
+      b = app.client();
+    await b.signIn(helper);
+    await a.call(login);
+    const { ticket } = await a.call({ action: "request" });
+    app.rights.B.superAdmin = false;
+    for (const action of ["approve", "deny"])
+      expect((await b.call({ action, email, ticket })).step).toBe("denied");
+    expect((await b.call(check)).assist).toBe(false);
+    expect((await a.call({ action: "recover" })).step).toBe("waiting");
+  });
+  it("CT-002-011 keeps both sessions on grant changes but kills sessions and pending attempts across reactivation", async () => {
+    const app = setup(),
+      a = app.client(),
+      b = app.client(),
+      c = app.client();
+    await a.signIn();
+    await b.signIn();
+    await c.call(login);
+    app.rights.A.member = false;
+    for (const x of [a, b]) expect((await x.call(check)).step).toBe("denied");
+    app.rights.A.member = true;
+    for (const x of [a, b]) expect((await x.call(check)).step).toBe("panel");
+    app.rights.A.epoch++;
+    for (const x of [a, b]) expect((await x.call(check)).step).toBe("expired");
+    expect((await c.call(verify)).step).toBe("expired");
+  });
+  it("CT-002-012 requires new TOTP on a permission change", async () => {
+    const app = setup(),
+      b = app.client();
+    await b.signIn(helper);
+    const mutation = {
+      action: "change",
+      change: { kind: "disable" as const, subject: randomUUID() },
+    };
+    for (const code of [undefined, "000000"])
+      expect((await b.call({ ...mutation, code })).step).toBe("denied");
+    expect(app.change).not.toHaveBeenCalled();
+    expect((await b.call({ ...mutation, code: "654321" })).step).toBe("done");
+    expect(app.change).toHaveBeenCalledTimes(1);
+  });
   it("REV-001 reconciles lost removal and enrollment responses without deleting unrelated factors", async () => {
     const app = setup(false),
       a = app.client(),

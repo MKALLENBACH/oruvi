@@ -6,7 +6,24 @@ import { navigate, offline, send } from "./request";
 import { useSession } from "./use-session";
 
 export function Panel({ session }: { session: Decision }) {
-  const { locked, lock, exiting } = useSession(session.remaining ?? 0);
+  return <SessionActions session={session} />;
+}
+
+export function AccessDenied({ back = false }: { back?: boolean }) {
+  return <SessionActions back={back} />;
+}
+
+function SessionActions({
+  session,
+  back,
+}: {
+  session?: Decision;
+  back?: boolean;
+}) {
+  const { locked, lock, exiting } = useSession(
+    session ? (session.remaining ?? 0) : undefined,
+    session?.revision,
+  );
   const [busy, pending] = useState(false),
     [message, notify] = useState("");
   async function act(input: Input) {
@@ -32,8 +49,24 @@ export function Panel({ session }: { session: Decision }) {
   if (locked) return null;
   return (
     <section className="content">
-      <h1>Painel administrativo</h1>
-      <p className="subtitle">Sessão ativa em {session.label}</p>
+      {session ? (
+        <>
+          <h1>Painel administrativo</h1>
+          <p className="subtitle">Sessão ativa em {session.label}</p>
+          <a className="secondary" href="/painel/prova">
+            Consultar acompanhamento
+          </a>
+        </>
+      ) : (
+        <>
+          <h1 role="alert">Acesso negado.</h1>
+          {back && (
+            <a className="secondary" href="/painel">
+              Voltar
+            </a>
+          )}
+        </>
+      )}
       <button
         disabled={busy}
         className="primary"
@@ -48,7 +81,7 @@ export function Panel({ session }: { session: Decision }) {
       >
         Sair de todos os dispositivos
       </button>
-      {session.assist && (
+      {session?.assist && (
         <details>
           <summary>Recuperação assistida</summary>
           <p className="subtitle">
