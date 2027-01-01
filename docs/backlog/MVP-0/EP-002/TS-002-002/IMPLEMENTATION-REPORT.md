@@ -2,7 +2,48 @@
 
 [Issue #15](https://github.com/MKALLENBACH/oruvi/issues/15) · [PR #22 em Draft](https://github.com/MKALLENBACH/oruvi/pull/22) · EP-002 · MVP 0 · 13 SP
 
-**Implementação concluída em ambiente isolado. Aguardando revisão independente, QA e homologação humana.** Base `1e5b823` de 31/12/2026 com o refinamento do PR #18 e a autenticação do PR #19. A #14 estava concluída e o responsável confirmou as 24 decisões e a passagem da #15 pela Definition of Ready. O [registro de revisão](REVIEW.md) permanece reservado ao revisor.
+**Aplicação em DEV bloqueada em 01/01/2027. A migração permanece pendente.** Base `1e5b823` de 31/12/2026 com o refinamento do PR #18 e a autenticação do PR #19. A #14 estava concluída e o responsável confirmou as 24 decisões e a passagem da #15 pela Definition of Ready. O [registro de revisão](REVIEW.md) permanece reservado ao revisor.
+
+## REV-003 · Operador sem superusuário e restauração da identidade
+
+**Correção em [ccced15](https://github.com/MKALLENBACH/oruvi/commit/ccced15bf9a8648b1c8d02314fbc8c4da99c2965).** A [definição anterior](https://github.com/MKALLENBACH/oruvi/blob/3de21d05fd86290d6e58a9c2968cf06af0e197ca/supabase/migrations/20261231155104_role_access.sql#L265) fixava `oruvi.actor` na declaração de `admin_access.proof`. O operador restrito não podia definir esse parâmetro durante a criação da função. O teste anterior aplicava a migração como superusuário e não detectava a falha.
+
+**RED.** Na base `3de21d0`, com o novo executor e antes de editar o SQL, `pnpm test:admin:integration` terminou com código 1 e `MigrationError: ('20261231155104_role_access.sql', '42501')`. O ensaio usou PostgreSQL 17.12 descartável, papel efetivo `NOSUPERUSER NOBYPASSRLS CREATEROLE` e permissão de criação no banco de teste. A tentativa histórica em DEV está registrada abaixo.
+
+**Solução.** A única alteração no SQL está em [admin_access.proof](../../../../../supabase/migrations/20261231155104_role_access.sql#L264). A função mantém `SECURITY DEFINER`, caminho de busca vazio e o proprietário restrito. Ela guarda o contexto anterior com `current_setting('oruvi.actor', true)`, valida a identidade e usa `set_config` local à transação. As saídas antecipadas após definir o ator saem do bloco `project_rows` e passam pela restauração com `coalesce(prior_actor, '')`. Sem identidade válida, retorna antes de mudar o contexto. Exceções continuam propagando e o PostgreSQL reverte a instrução. As políticas RLS, os privilégios e as demais funções permaneceram idênticos.
+
+**GREEN.** O mesmo comando passou no PostgreSQL 17.12. O [executor de integração](../../../../../scripts/test_admin.py) verifica o papel efetivo durante a aplicação, as opções da função e o proprietário da projeção. O [teste de acesso](../../../../../scripts/test_access.py) avalia o contexto antes do commit e entre transações.
+
+| Prova | Resultado |
+|---|---|
+| Sucesso | Uma leitura sem contexto prévio deixou o ator vazio. Com identidade anterior definida, leitura e atualização restauraram o UUID anterior. |
+| Saída antecipada | Alvo ausente, valor inválido e alvo fora do alcance resultaram em zero linhas e preservaram o ator anterior. |
+| Exceção e rollback | Uma restrição temporária rejeitou a auditoria da leitura após a escrita. O chamador recebeu a violação da restrição esperada. O teste conferiu o ator após o rollback ao ponto de salvamento, o acompanhamento original e a contagem de auditoria. |
+| Reutilização | Super Admin, Administrador e Suporte utilizaram a mesma conexão. O acesso externo e os campos indevidos permaneceram bloqueados, inclusive com contexto anterior de Super Admin. Outra transação começou sem ator efetivo. |
+
+**SQL pendente de nova revisão e autorização.** SHA-256 do arquivo corrigido no Git em `ccced15` · `4855f552c448534916cc763d950ff5c86529218e937cec8556f075511e65632b`. A versão segue pendente de aplicação em DEV. Não houve nova tentativa no Supabase Cloud, alteração de credenciais, deploy ou merge nesta correção.
+
+O job `checks (rebuild)` executa a regressão em todas as chamadas de `pnpm test:admin:integration` pelo [executor da CI](../../../../../scripts/ci.mjs). A [execução do código corrigido](https://github.com/MKALLENBACH/oruvi/actions/runs/53210860201) passou nos cinco jobs. O [log da reconstrução](https://github.com/MKALLENBACH/oruvi/actions/runs/53210860201/job/164779275426) contém as duas verificações da REV-003, os seis cenários CT-002-007 a CT-002-012, a regressão da #14 e 16/16 testes de navegador. A [suíte de testes](https://github.com/MKALLENBACH/oruvi/actions/runs/53210860201/job/164779275364) aprovou 154/154 testes unitários e de contrato. O Admin cobriu 708/780 linhas (90,77%). A cobertura de linhas mede o código instrumentado. Os ensaios SQL comprovam o comportamento no banco descartável.
+
+## Tentativa autorizada no Supabase DEV · 01/01/2027
+
+O responsável informou a conclusão da revisão independente e autorizou exclusivamente a migração `20261231155104_role_access.sql` de [3de21d0](https://github.com/MKALLENBACH/oruvi/commit/3de21d05fd86290d6e58a9c2968cf06af0e197ca). O checkout estava limpo e coincidia com a branch remota e o PR #22 em Draft. O SHA-256 do arquivo local e do conteúdo versionado coincidiu com o registrado neste relatório.
+
+| Verificação | Resultado observado |
+|---|---|
+| Destino e pré-requisitos | Organização oruvi, projeto oruvi-dev-sp, São Paulo, plano Free, PostgreSQL 17.12. Referência e pooler do vínculo conferidos com o projeto autorizado. A integração oficial confirmou a estrutura do Auth, as permissões de leitura do proprietário e a ausência de conflitos de nomes. |
+| Supabase CLI 2.122.1 · `migration list --linked` | Versões locais e remotas `20261228000100` e `20261229200017` coincidentes. Somente `20261231155104` pendente. |
+| `db push --linked --dry-run` | Apenas o arquivo autorizado. Nenhum seed ou arquivo separado de papéis. Vínculo, checkout, histórico e prévia conferidos novamente antes da aplicação. |
+| `db push --linked --yes` | Uma tentativa. Falha SQLSTATE `42501` em 01/01/2027 às 21h06 UTC. O log do PostgreSQL identificou `permission denied to set parameter "oruvi.actor"` ao criar [admin_access.proof](../../../../../supabase/migrations/20261231155104_role_access.sql#L265). Nenhuma repetição da escrita. |
+| Conferência após a falha | CLI e integração oficial confirmaram as duas versões anteriores e a mesma pendência. Ausentes o esquema `admin_access`, o papel `oruvi_access_projection` e a coluna `admin_auth.accounts.subject_id`. A prévia voltou a indicar exclusivamente o mesmo arquivo. |
+| Preservação da #14 e da fixture | Antes e depois, dois estados cifrados e cinco eventos de auditoria. RLS, políticas e privilégios anteriores conferidos. A função de retenção anterior permaneceu sem referência a `admin_access`. Agendamento ativo com execução recente bem-sucedida. Os dois pares sintéticos da fixture conferem, com RLS e isolamento dos papéis públicos. Sem teste de login real nesta operação. |
+| `pnpm supabase:diagnose`, `pnpm supabase:preview`, `pnpm test:supabase:dev` | Os três comandos encerraram com código 1. A sessão OAuth do MCP de leitura não disponibilizou as ferramentas. As conferências independentes acima usaram apenas consultas de leitura pela integração oficial e a CLI. O CT-001-005 não recebeu aprovação nesta execução. |
+| RLS, permissões, funções e auditoria da #15 | Validação remota bloqueada pela ausência dos objetos. A CI anterior cobre o ambiente isolado. |
+| Provisão | As contas sintéticas 01 e 02 correspondem a identidades distintas, elegíveis, cada uma com um TOTP verificado. Nenhum vínculo criado. A chave de estado está protegida na Netlify e indisponível ao processo local. Nenhum segredo, identificador pessoal ou verificador foi registrado. |
+
+**Reprodução isolada.** Um PostgreSQL 17.12 descartável recebeu pré-requisitos mínimos sintéticos, sem seed. Sob um operador `NOSUPERUSER` com `CREATEROLE`, o SQL revisado reproduziu o mesmo `42501`. Uma função mínima com a cláusula `SET oruvi.actor = ''` reproduziu o erro isoladamente. O executor removeu o cluster. O ensaio anterior com superusuário não cobria essa restrição do operador.
+
+**Próximos passos.** Corrigir a definição da função em desenvolvimento, preservando a validação da identidade, o isolamento e a restauração do contexto da projeção. Incluir regressão com operador sem superusuário e submeter o novo SQL à revisão e autorização antes de outra tentativa. Após a aplicação, revalidar o histórico, as políticas, os privilégios, as funções e a auditoria. Executar o bootstrap único da conta 01 por canal seguro com a chave original. A conta 01 deve então usar sessão AAL2 e novo desafio TOTP para atribuir explicitamente `super_admin` à conta 02 pela ação `change`. Confirmar acesso independente e auditoria antes de considerá-la contingência operacional.
 
 Código em [c59fed6](https://github.com/MKALLENBACH/oruvi/commit/c59fed6a120d5ed4266a2326795f97305ca93b52), com correções e verificações adicionais em [8e3c00b](https://github.com/MKALLENBACH/oruvi/commit/8e3c00bb798c6c8a559a40f496f7c08fdd812094).
 
